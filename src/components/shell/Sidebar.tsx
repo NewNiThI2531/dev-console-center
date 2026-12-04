@@ -4,9 +4,11 @@ import type {
   Project,
   ProviderHealthMap,
   ProviderState,
+  ProviderStatus,
   UserProfileDTO,
   ViewTab,
 } from "@/types/console";
+import { SYNC_SCHEDULE_DESCRIPTION } from "@/lib/sync-schedule";
 
 interface SidebarProps {
   activeTab: ViewTab;
@@ -17,6 +19,7 @@ interface SidebarProps {
   providerHealth: ProviderHealthMap;
   demoMode: boolean;
   syncTimeLabel: string;
+  syncCadence?: "30m" | "1h";
   currentUser: UserProfileDTO;
   onLogout: () => void;
   mobileOpen?: boolean;
@@ -29,6 +32,72 @@ function providerDotClass(state: ProviderState, okColor: string): string {
   return okColor;
 }
 
+function providerStatusText(state: ProviderState): {
+  label: string;
+  className: string;
+} {
+  switch (state) {
+    case "ok":
+      return { label: "Active", className: "text-[var(--success)]" };
+    case "demo":
+      return { label: "Demo", className: "text-[var(--warning)]" };
+    case "degraded":
+      return { label: "Error", className: "text-[var(--error)]" };
+    default:
+      return { label: "Unset", className: "text-[var(--muted-foreground)]" };
+  }
+}
+
+function formatTokenExpiry(raw?: string | null): {
+  text: string;
+  className: string;
+  title: string;
+} {
+  if (!raw) {
+    return {
+      text: "—",
+      className: "text-[var(--muted-foreground)] opacity-75",
+      title: "ไม่ทราบวันหมดอายุ",
+    };
+  }
+  if (raw === "never") {
+    return {
+      text: "No Expiry",
+      className: "text-[var(--muted-foreground)]",
+      title: "Token ไม่มีวันหมดอายุ",
+    };
+  }
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) {
+    return {
+      text: raw,
+      className: "text-[var(--muted-foreground)]",
+      title: raw,
+    };
+  }
+  const bkk = new Date(d.getTime() + 7 * 60 * 60 * 1000);
+  const dd = String(bkk.getUTCDate()).padStart(2, "0");
+  const mm = String(bkk.getUTCMonth() + 1).padStart(2, "0");
+  const yy = String(bkk.getUTCFullYear()).slice(-2);
+  const daysLeft = Math.ceil((d.getTime() - Date.now()) / (24 * 60 * 60 * 1000));
+
+  let className = "text-[var(--muted-foreground)]";
+  if (daysLeft <= 0) {
+    className = "text-[var(--error)]";
+  } else if (daysLeft <= 14) {
+    className = "text-[var(--warning)]";
+  }
+
+  return {
+    text: `${dd}.${mm}.${yy}`,
+    className,
+    title:
+      daysLeft <= 0
+        ? `หมดอายุแล้ว (${dd}.${mm}.${bkk.getUTCFullYear()})`
+        : `หมดอายุ ${dd}.${mm}.${bkk.getUTCFullYear()} (เหลือ ${daysLeft} วัน)`,
+  };
+}
+
 export function Sidebar({
   activeTab,
   onSelectTab,
@@ -38,6 +107,7 @@ export function Sidebar({
   providerHealth,
   demoMode,
   syncTimeLabel,
+  syncCadence = "30m",
   currentUser,
   onLogout,
   mobileOpen = false,
@@ -93,8 +163,8 @@ export function Sidebar({
       {/* Navigation Groups */}
       <nav className="flex-1 p-2.5 space-y-4 overflow-y-auto">
         <div className="space-y-0.5">
-          <div className="px-2.5 py-1 text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
-            มุมมอง
+          <div className="px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+            Views
           </div>
 
           <button
@@ -113,7 +183,7 @@ export function Sidebar({
                 <rect x="3" y="3" width="18" height="7" />
                 <rect x="3" y="14" width="18" height="7" />
               </svg>
-              <span>ภาพรวม</span>
+              <span>Overview</span>
             </span>
             <span className="text-xs font-mono opacity-75">Map+List</span>
           </button>
@@ -183,7 +253,7 @@ export function Sidebar({
                 <rect x="3" y="11" width="2" height="2" />
                 <rect x="3" y="17" width="2" height="2" />
               </svg>
-              <span>รายการโปรเจกต์</span>
+              <span>Projects List</span>
             </span>
             <span className="text-xs font-mono tabular-nums opacity-75">
               {projects.length}
@@ -192,8 +262,8 @@ export function Sidebar({
         </div>
 
         <div className="border-t border-[var(--border)] pt-3 space-y-0.5">
-          <div className="px-2.5 py-1 text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
-            แพลตฟอร์ม
+          <div className="px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+            Platforms
           </div>
 
           <button
@@ -263,8 +333,8 @@ export function Sidebar({
 
         {/* Account & Admin Management */}
         <div className="border-t border-[var(--border)] pt-3 space-y-0.5">
-          <div className="px-2.5 py-1 text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
-            จัดการระบบ
+          <div className="px-2.5 py-1 text-[10px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+            User &amp; Systems Management
           </div>
 
           <button
@@ -321,15 +391,12 @@ export function Sidebar({
           )}
         </div>
 
-        {/* Crisp Light-Paper Pinned Quick-Launch Card */}
+        {/* Crisp Light-Paper Favorite Quick-Launch Card */}
         <div className="pt-2">
           <div className="surface-paper rounded-[3px] p-2.5 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono font-semibold uppercase tracking-wider">
-                ★ ปักหมุดด่วน
-              </span>
-              <span className="text-xs font-mono surface-paper-muted">
-                1-click
+                ★ Favorite
               </span>
             </div>
             <div className="space-y-0.5">
@@ -362,7 +429,7 @@ export function Sidebar({
                 )
               ) : (
                 <div className="px-2 py-1 text-xs surface-paper-muted">
-                  กด ★ เพื่อปักหมุด
+                  กด ★ เพื่อเพิ่มใน Favorite
                 </div>
               )}
             </div>
@@ -371,50 +438,83 @@ export function Sidebar({
       </nav>
 
       {/* Platform API Health Footer */}
-      <div className="p-3 border-t border-[var(--border)] text-xs font-mono text-[var(--muted-foreground)] space-y-1.5 safe-bottom">
-        <div className="flex items-center justify-between">
-          <span>APIs</span>
-          <span className="flex items-center gap-2">
+      <div className="p-3 border-t border-[var(--border)] text-xs font-mono text-[var(--muted-foreground)] space-y-2 safe-bottom">
+        <div className="space-y-1.5">
+          <div className="text-[10px] uppercase tracking-wider text-[var(--muted-foreground)]">
+            APIs Status
+          </div>
+          {(
+            [
+              {
+                name: "GitHub",
+                info: providerHealth.github,
+                okColor: "bg-[var(--chart-4)]",
+              },
+              {
+                name: "Vercel",
+                info: providerHealth.vercel,
+                okColor: "bg-[var(--foreground)]",
+              },
+              {
+                name: "Neon DB",
+                info: providerHealth.neon,
+                okColor: "bg-[var(--success)]",
+              },
+            ] as Array<{ name: string; info: ProviderStatus; okColor: string }>
+          ).map(({ name, info, okColor }) => {
+            const st = providerStatusText(info.status);
+            const exp = formatTokenExpiry(info.token_expires_at);
+            return (
+              <div
+                key={name}
+                className="space-y-0.5"
+                title={`${name}: ${st.label}${info.message ? ` (${info.message})` : ""}`}
+              >
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 text-[var(--foreground)]">
+                    <span
+                      className={`w-1.5 h-1.5 rounded-[1px] shrink-0 ${providerDotClass(
+                        info.status,
+                        okColor
+                      )}`}
+                    />
+                    {name}
+                  </span>
+                  <span className={`font-medium ${st.className}`}>
+                    {st.label}
+                  </span>
+                </div>
+                <div
+                  className="flex items-center justify-between pl-3 text-[10px]"
+                  title={exp.title}
+                >
+                  <span className="text-[var(--muted-foreground)] opacity-80">
+                    Expire Token
+                  </span>
+                  <span
+                    suppressHydrationWarning
+                    className={`tabular-nums ${exp.className}`}
+                  >
+                    {exp.text}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div
+          className="pt-1.5 border-t border-[var(--border)] flex items-center justify-between gap-2"
+          title={SYNC_SCHEDULE_DESCRIPTION}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span>Sync</span>
             <span
-              className="inline-flex items-center gap-1"
-              title={`GitHub: ${providerHealth.github.status}${providerHealth.github.message ? ` (${providerHealth.github.message})` : ""}`}
+              suppressHydrationWarning
+              className="px-1 rounded-[2px] border border-[var(--border)] text-[10px] text-[var(--muted-foreground)]"
             >
-              <span
-                className={`w-1.5 h-1.5 rounded-[1px] ${providerDotClass(
-                  providerHealth.github.status,
-                  "bg-[var(--chart-4)]"
-                )}`}
-              />
-              GH
-            </span>
-            <span
-              className="inline-flex items-center gap-1"
-              title={`Vercel: ${providerHealth.vercel.status}${providerHealth.vercel.message ? ` (${providerHealth.vercel.message})` : ""}`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-[1px] ${providerDotClass(
-                  providerHealth.vercel.status,
-                  "bg-[var(--foreground)]"
-                )}`}
-              />
-              VC
-            </span>
-            <span
-              className="inline-flex items-center gap-1"
-              title={`Neon: ${providerHealth.neon.status}${providerHealth.neon.message ? ` (${providerHealth.neon.message})` : ""}`}
-            >
-              <span
-                className={`w-1.5 h-1.5 rounded-[1px] ${providerDotClass(
-                  providerHealth.neon.status,
-                  "bg-[var(--success)]"
-                )}`}
-              />
-              DB
+              Auto {syncCadence}
             </span>
           </span>
-        </div>
-        <div className="flex items-center justify-between">
-          <span>Sync</span>
           <span
             suppressHydrationWarning
             className="text-[var(--foreground)] tabular-nums"
@@ -422,7 +522,7 @@ export function Sidebar({
             {syncTimeLabel}
           </span>
         </div>
-        <div className="pt-1 border-t border-[var(--border)] flex items-center justify-between gap-2">
+        <div className="pt-1.5 border-t border-[var(--border)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="truncate opacity-85">{actorLogin}</span>
             <span
@@ -445,7 +545,7 @@ export function Sidebar({
             }}
             className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0 py-1 px-1.5"
           >
-            ออก
+            Sign Out
           </button>
         </div>
       </div>

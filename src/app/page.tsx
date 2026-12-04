@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { getSnapshot } from "@/server/aggregator";
+import { getCachedSnapshot, getSnapshot } from "@/server/aggregator";
 import { getServerConfig } from "@/server/config";
 import { toUserDTO } from "@/server/db";
 import type { SnapshotResponse } from "@/types/console";
@@ -18,11 +18,17 @@ export default async function HomePage() {
   let snapshot: SnapshotResponse | null = null;
   let error: string | null = null;
 
-  try {
-    snapshot = await getSnapshot(false);
-  } catch (err) {
-    error =
-      err instanceof Error ? err.message : "ไม่สามารถโหลดข้อมูลคอนโซลได้";
+  if (cfg.demoMode) {
+    try {
+      snapshot = await getSnapshot(false);
+    } catch (err) {
+      error =
+        err instanceof Error ? err.message : "ไม่สามารถโหลดข้อมูลคอนโซลได้";
+    }
+  } else {
+    // Non-blocking SSR: return warm cache immediately if available; otherwise
+    // render the Console shell + skeleton instantly and stream snapshot on client.
+    snapshot = getCachedSnapshot();
   }
 
   return (

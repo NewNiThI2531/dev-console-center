@@ -30,6 +30,7 @@ import {
 interface AggregatorCache {
   snapshot: SnapshotResponse | null;
   cachedAtMs: number;
+  inflight: Promise<SnapshotResponse> | null;
   deploymentsByProject: Map<string, DeploymentSummary[]>;
   branchesByDb: Map<string, NeonBranchDetail[]>;
 }
@@ -43,6 +44,7 @@ function getCache(): AggregatorCache {
     globalForCache.__devconsoleAggCache = {
       snapshot: null,
       cachedAtMs: 0,
+      inflight: null,
       deploymentsByProject: new Map(),
       branchesByDb: new Map(),
     };
@@ -50,10 +52,23 @@ function getCache(): AggregatorCache {
   return globalForCache.__devconsoleAggCache;
 }
 
+export function getCachedSnapshot(): SnapshotResponse | null {
+  const cfg = getServerConfig();
+  const cache = getCache();
+  if (cache.snapshot && Date.now() - cache.cachedAtMs < cfg.cacheTtlMs) {
+    return {
+      ...cache.snapshot,
+      meta: { ...cache.snapshot.meta, cached: true },
+    };
+  }
+  return null;
+}
+
 export function invalidateSnapshotCache(): void {
   const cache = getCache();
   cache.snapshot = null;
   cache.cachedAtMs = 0;
+  cache.inflight = null;
 }
 
 function cleanDomain(raw: string): string {
@@ -177,12 +192,35 @@ export async function getSnapshot(
     };
   }
 
+  if (!forceRefresh && cache.inflight) {
+    return cache.inflight;
+  }
+
+  const task = computeSnapshot(forceRefresh);
+  if (!forceRefresh) {
+    cache.inflight = task;
+  }
+  try {
+    return await task;
+  } finally {
+    if (cache.inflight === task) {
+      cache.inflight = null;
+    }
+  }
+}
+
+async function computeSnapshot(
+  forceRefresh: boolean
+): Promise<SnapshotResponse> {
+  const cfg = getServerConfig();
+  const cache = getCache();
   const nowMs = Date.now();
   const nowIso = new Date(nowMs).toISOString();
   const store = getStore();
-  const [links, runtimeMap] = await Promise.all([
+  const [links, runtimeMap, pinOverrides] = await Promise.all([
     store.listLinks(),
     store.listRuntimeStates(),
+    store.listPinOverrides(),
   ]);
 
   let vcList: VercelProjectBundle[] = [];
@@ -214,15 +252,17 @@ export async function getSnapshot(
       healthMap.set(domain, { domain, httpCode: 200, latencyMs: ms, ok: true });
     }
 
+    const demoExpIso = new Date(nowMs + 90 * 24 * 60 * 60 * 1000).toISOString();
     const demoStatus: ProviderStatus = {
       status: "demo",
       message: "demo dataset active",
       latency_ms: 8,
       checked_at: nowIso,
+      token_expires_at: demoExpIso,
     };
     providerHealth.github = demoStatus;
     providerHealth.vercel = demoStatus;
-    providerHealth.neon = demoStatus;
+    providerHealth.neon = { ...demoStatus, token_expires_at: "never" };
     providerHealth.health = demoStatus;
   } else {
     // Concurrent fan-out with graceful partial degradation
@@ -266,28 +306,93 @@ export async function getSnapshot(
       }
     };
 
-    const [ghRes, vcRes, neonRes] = await Promise.all([
-      runProvider(Boolean(cfg.githubToken), "GITHUB_TOKEN not set", () =>
-        fetchGitHubRepos(cfg.githubToken, cfg.providerTimeoutMs)
-      ),
-      runProvider(Boolean(cfg.vercelToken), "VERCEL_TOKEN not set", () =>
+    const ghPromise = runProvider(
+      Boolean(cfg.githubToken),
+      "GITHUB_TOKEN not set",
+      () => fetchGitHubRepos(cfg.githubToken, cfg.providerTimeoutMs)
+    );
+    const vcPromise = runProvider(
+      Boolean(cfg.vercelToken),
+      "VERCEL_TOKEN not set",
+      () =>
         fetchVercelProjects(
           cfg.vercelToken,
           cfg.vercelTeamId,
           cfg.providerTimeoutMs
         )
-      ),
-      runProvider(Boolean(cfg.neonApiKey), "NEON_API_KEY not set", () =>
-        fetchNeonProjects(cfg.neonApiKey, cfg.providerTimeoutMs)
-      ),
+    );
+    const neonPromise = runProvider(
+      Boolean(cfg.neonApiKey),
+      "NEON_API_KEY not set",
+      () => fetchNeonProjects(cfg.neonApiKey, cfg.providerTimeoutMs)
+    );
+
+    // Start live HTTP health probes as soon as Vercel projects resolve (overlaps with GitHub & Neon)
+    const healthPromise = vcPromise.then(async (vcOut) => {
+      const start = performance.now();
+      const vcProjects = vcOut.data?.projects || [];
+      const linkByVcEarly = new Map<string, ProjectLink>();
+      const domainsToProbe: string[] = [];
+      for (const l of links) {
+        if (l.vercel_project_id) linkByVcEarly.set(l.vercel_project_id, l);
+        if (l.custom_domain) {
+          const cleaned = cleanDomain(l.custom_domain);
+          if (cleaned) domainsToProbe.push(cleaned);
+        }
+      }
+      for (const vp of vcProjects) {
+        const link = linkByVcEarly.get(vp.info.project_id);
+        const dom = cleanDomain(link?.custom_domain || vp.info.domains[0] || "");
+        if (dom) domainsToProbe.push(dom);
+      }
+      const probed = await checkDomainsHealth(
+        domainsToProbe,
+        cfg.healthTimeoutMs,
+        12
+      );
+      return {
+        map: probed,
+        latencyMs: Math.round(performance.now() - start),
+      };
+    });
+
+    const [ghRes, vcRes, neonRes, healthRes] = await Promise.all([
+      ghPromise,
+      vcPromise,
+      neonPromise,
+      healthPromise,
     ]);
 
-    ghList = ghRes.data || [];
-    vcList = vcRes.data || [];
-    neonList = neonRes.data || [];
-    providerHealth.github = ghRes.status;
-    providerHealth.vercel = vcRes.status;
-    providerHealth.neon = neonRes.status;
+    ghList = ghRes.data?.repos || [];
+    vcList = vcRes.data?.projects || [];
+    neonList = neonRes.data?.projects || [];
+    healthMap = healthRes.map;
+    providerHealth.github = {
+      ...ghRes.status,
+      token_expires_at:
+        ghRes.data?.tokenExpiresAt ??
+        process.env.GITHUB_TOKEN_EXPIRES_AT?.trim() ??
+        null,
+    };
+    providerHealth.vercel = {
+      ...vcRes.status,
+      token_expires_at:
+        vcRes.data?.tokenExpiresAt ??
+        process.env.VERCEL_TOKEN_EXPIRES_AT?.trim() ??
+        null,
+    };
+    providerHealth.neon = {
+      ...neonRes.status,
+      token_expires_at:
+        neonRes.data?.tokenExpiresAt ??
+        process.env.NEON_API_KEY_EXPIRES_AT?.trim() ??
+        null,
+    };
+    providerHealth.health = {
+      status: "ok",
+      latency_ms: healthRes.latencyMs,
+      checked_at: nowIso,
+    };
   }
 
   const ghByName = new Map<string, GitHubInfo>();
@@ -369,9 +474,8 @@ export async function getSnapshot(
     let pinned = Boolean(demoPins[projId]);
     if (link) {
       pinned = link.pinned;
-    } else {
-      const override = await store.getPinOverride(projId);
-      if (override !== undefined) pinned = override;
+    } else if (pinOverrides.has(projId)) {
+      pinned = Boolean(pinOverrides.get(projId));
     }
 
     let updatedIso = vp.updatedAtIso || nowIso;
@@ -455,20 +559,7 @@ export async function getSnapshot(
     });
   }
 
-  // Live HTTP health probes when not in demo mode
-  if (!cfg.demoMode) {
-    const start = performance.now();
-    healthMap = await checkDomainsHealth(
-      projects.map((p) => p.domain).filter(Boolean),
-      cfg.healthTimeoutMs,
-      10
-    );
-    providerHealth.health = {
-      status: "ok",
-      latency_ms: Math.round(performance.now() - start),
-      checked_at: nowIso,
-    };
-  }
+  // Live HTTP health probes already ran in parallel with GitHub/Neon above when not in demo mode
 
   const incidents: Incident[] = [];
   let prodOnline = 0;

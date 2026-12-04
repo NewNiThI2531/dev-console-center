@@ -21,6 +21,11 @@ import {
   toggleProjectPin,
   upsertProjectLink,
 } from "@/lib/api-client";
+import {
+  getNextSyncDelayMs,
+  getSyncCadenceLabel,
+  getSyncIntervalMs,
+} from "@/lib/sync-schedule";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { Header } from "@/components/shell/Header";
 import { MobileBottomNav } from "@/components/shell/MobileBottomNav";
@@ -95,10 +100,18 @@ export function DevConsoleApp({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [syncing, setSyncing] = useState(false);
+  const [syncCadence, setSyncCadence] = useState<"30m" | "1h">(() =>
+    getSyncCadenceLabel()
+  );
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const syncedAtMsRef = useRef<number>(
+    initialSnapshot?.synced_at ? new Date(initialSnapshot.synced_at).getTime() : 0
+  );
+  const autoSyncingRef = useRef(false);
+  const hasSnapshot = snapshot !== null;
 
   const canOperate =
     currentUser.role === "admin" || currentUser.role === "operator";
@@ -113,6 +126,7 @@ export function DevConsoleApp({
   useEffect(() => {
     if (snapshot) return;
     let cancelled = false;
+    setSyncing(true);
     fetchSnapshot(false)
       .then((data) => {
         if (cancelled) return;
@@ -126,6 +140,9 @@ export function DevConsoleApp({
             err instanceof Error ? err.message : "ไม่สามารถโหลดข้อมูลได้"
           );
         }
+      })
+      .finally(() => {
+        if (!cancelled) setSyncing(false);
       });
     return () => {
       cancelled = true;
@@ -163,6 +180,69 @@ export function DevConsoleApp({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerProjectId, linkModalOpen, searchQuery]);
+
+  useEffect(() => {
+    if (snapshot?.synced_at) {
+      const ts = new Date(snapshot.synced_at).getTime();
+      if (!Number.isNaN(ts)) syncedAtMsRef.current = ts;
+    }
+  }, [snapshot?.synced_at]);
+
+  // Scheduled auto-sync: every 30m during 06:00–22:00 ICT, every 1h during 22:00–06:00 ICT
+  useEffect(() => {
+    if (!hasSnapshot) return;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let cancelled = false;
+
+    const runQuietSync = async () => {
+      if (cancelled || autoSyncingRef.current) return;
+      autoSyncingRef.current = true;
+      setSyncing(true);
+      try {
+        const fresh = await syncConsole();
+        if (cancelled) return;
+        setSnapshot(fresh);
+        setLoadError(null);
+      } catch {
+        // Keep current snapshot on transient background sync failure
+      } finally {
+        autoSyncingRef.current = false;
+        if (!cancelled) {
+          setSyncing(false);
+          setSyncCadence(getSyncCadenceLabel());
+        }
+      }
+    };
+
+    const scheduleNext = () => {
+      if (cancelled) return;
+      setSyncCadence(getSyncCadenceLabel());
+      const delay = getNextSyncDelayMs();
+      timerId = setTimeout(async () => {
+        if (!document.hidden) {
+          await runQuietSync();
+        }
+        scheduleNext();
+      }, delay);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden || cancelled) return;
+      setSyncCadence(getSyncCadenceLabel());
+      const last = syncedAtMsRef.current;
+      if (last > 0 && Date.now() - last >= getSyncIntervalMs()) {
+        void runQuietSync();
+      }
+    };
+
+    scheduleNext();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      cancelled = true;
+      if (timerId) clearTimeout(timerId);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [hasSnapshot]);
 
   const handleSelectTab = useCallback(
     (tab: ViewTab) => {
@@ -370,33 +450,110 @@ export function DevConsoleApp({
   );
 
   if (!snapshot) {
-    return (
-      <div className="min-h-screen flex items-center justify-center p-4">
-        <div className="panel-frame rounded-[4px] max-w-md w-full p-5 space-y-3 text-xs">
-          <div className="font-mono font-semibold text-sm">
-            {loadError ? "ไม่สามารถโหลดข้อมูลคอนโซลได้" : "กำลังโหลดข้อมูล..."}
-          </div>
-          {loadError && (
+    if (loadError) {
+      return (
+        <div className="min-h-screen flex items-center justify-center p-4">
+          <div className="panel-frame rounded-[4px] max-w-md w-full p-5 space-y-3 text-xs">
+            <div className="font-mono font-semibold text-sm">
+              ไม่สามารถโหลดข้อมูลคอนโซลได้
+            </div>
             <div className="alert-strip rounded-[3px] px-3 py-2 font-mono text-[var(--error)]">
               {loadError}
             </div>
-          )}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handleSync}
-              className="h-8 px-3 rounded-[3px] surface-paper font-semibold cursor-pointer"
-            >
-              ลองใหม่
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSync}
+                disabled={syncing}
+                className="h-8 px-3 rounded-[3px] surface-paper font-semibold cursor-pointer disabled:opacity-50"
+              >
+                {syncing ? "กำลังลองใหม่..." : "ลองใหม่"}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="h-8 px-3 rounded-[3px] border border-[var(--border)] bg-[var(--background)] surface-hover cursor-pointer"
+              >
+                ออกจากระบบ
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="min-h-screen w-full flex bg-[var(--background)]">
+        <aside className="hidden lg:flex w-[224px] shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex-col p-3.5 gap-3">
+          <div className="flex items-center gap-2 py-1">
+            <span className="w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold">
+              C
+            </span>
+            <span className="font-mono text-xs font-semibold tracking-tight">
+              Console Center
+            </span>
+          </div>
+          <div className="space-y-1.5 pt-2">
+            {Array.from({ length: 7 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-7 rounded-[2px] bg-[var(--surface-hover)] animate-pulse"
+              />
+            ))}
+          </div>
+          <div className="mt-auto pt-3 border-t border-[var(--border)] font-mono text-[11px] text-[var(--muted-foreground)] truncate">
+            @{currentUser.username} · {currentUser.role.toUpperCase()}
+          </div>
+        </aside>
+
+        <div className="flex-1 flex flex-col min-w-0">
+          <header className="h-12 border-b border-[var(--border)] bg-[var(--surface)] px-4 flex items-center justify-between gap-3 safe-x">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="lg:hidden w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold shrink-0">
+                C
+              </span>
+              <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse shrink-0" />
+              <span className="font-mono text-xs text-[var(--muted-foreground)] truncate">
+                กำลังซิงก์ข้อมูล GitHub · Vercel · Neon...
+              </span>
+            </div>
             <button
               type="button"
               onClick={handleLogout}
-              className="h-8 px-3 rounded-[3px] border border-[var(--border)] bg-[var(--background)] surface-hover cursor-pointer"
+              className="px-2.5 py-1 rounded-[2px] border border-[var(--border)] bg-[var(--background)] surface-hover font-mono text-xs cursor-pointer shrink-0"
             >
               ออกจากระบบ
             </button>
-          </div>
+          </header>
+
+          <main className="flex-1 px-3 py-3.5 sm:p-5 space-y-4 max-w-[1360px] w-full mx-auto safe-x">
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+              {Array.from({ length: 5 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-16 panel-frame rounded-[3px] p-3 flex flex-col justify-between bg-[var(--surface)]"
+                >
+                  <div className="h-2.5 w-20 rounded-[2px] bg-[var(--surface-hover)] animate-pulse" />
+                  <div className="h-4 w-14 rounded-[2px] bg-[var(--surface-hover)] animate-pulse" />
+                </div>
+              ))}
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+              {Array.from({ length: 6 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-36 panel-frame rounded-[3px] p-4 space-y-3 bg-[var(--surface)]"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="h-4 w-32 rounded-[2px] bg-[var(--surface-hover)] animate-pulse" />
+                    <div className="h-4 w-14 rounded-[2px] bg-[var(--surface-hover)] animate-pulse" />
+                  </div>
+                  <div className="h-3 w-48 rounded-[2px] bg-[var(--surface-hover)] animate-pulse" />
+                  <div className="h-3 w-40 rounded-[2px] bg-[var(--surface-hover)] animate-pulse" />
+                </div>
+              ))}
+            </div>
+          </main>
         </div>
       </div>
     );
@@ -430,6 +587,7 @@ export function DevConsoleApp({
         providerHealth={snapshot.provider_health}
         demoMode={snapshot.meta.demo_mode}
         syncTimeLabel={formatSyncTime(snapshot.synced_at)}
+        syncCadence={syncCadence}
         currentUser={currentUser}
         onLogout={handleLogout}
         mobileOpen={mobileMenuOpen}

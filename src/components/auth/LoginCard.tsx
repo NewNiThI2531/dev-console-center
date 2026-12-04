@@ -45,7 +45,15 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
   const [copiedCodes, setCopiedCodes] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
+  const [navigating, setNavigating] = useState(false);
   const [error, setError] = useState("");
+
+  function enterConsole() {
+    if (navigating) return;
+    setNavigating(true);
+    setError("");
+    router.replace("/");
+  }
 
   useEffect(() => {
     if (stage !== "setup-totp" || qrPayload) return;
@@ -148,8 +156,7 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
 
       setPassword("");
       if (!mfaEnabled || data.next === "workspace") {
-        router.replace("/");
-        router.refresh();
+        enterConsole();
         return;
       }
       setStage("mfa-choice");
@@ -236,8 +243,7 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
         return;
       }
 
-      router.replace("/");
-      router.refresh();
+      enterConsole();
     } catch {
       setError("ไม่สามารถเชื่อมต่อเซิร์ฟเวอร์ได้");
     } finally {
@@ -273,7 +279,7 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
         : stage === "password"
           ? "PASSWORD"
           : stage === "mfa-choice"
-            ? "OPTIONAL MFA"
+            ? "MFA"
             : stage === "setup-totp"
               ? "TOTP SETUP"
               : stage === "recovery-codes"
@@ -298,7 +304,7 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
           </span>
         </div>
 
-        <div className="p-5 space-y-4 text-xs">
+        <div className="p-6 space-y-4 text-xs">
           {error && (
             <div className="alert-strip rounded-[3px] px-3 py-2 text-[var(--error)] font-mono">
               {error}
@@ -371,30 +377,21 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
 
               <button
                 type="submit"
-                disabled={submitting || !username.trim() || !password}
+                disabled={submitting || navigating || !username.trim() || !password}
                 className="w-full h-9 rounded-[3px] surface-paper font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50"
               >
-                {submitting ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
+                {submitting || navigating ? "กำลังเข้าสู่ระบบ..." : "เข้าสู่ระบบ"}
               </button>
             </form>
           )}
 
           {/* STEP 1: Identify Username (when MFA_ENABLED=true) */}
           {stage === "identify" && configured && (
-            <form onSubmit={handleIdentify} className="space-y-3">
-              <div className="space-y-1">
-                <h1 className="text-sm font-semibold text-[var(--foreground)]">
-                  เข้าสู่ระบบ Console Center
-                </h1>
-                <p className="text-[var(--muted-foreground)]">
-                  กรอก Username เพื่อตรวจสอบวิธีเข้าสู่ระบบ (Password หรือ Authenticator)
-                </p>
-              </div>
-
-              <div className="space-y-1">
+            <form onSubmit={handleIdentify} className="space-y-4">
+              <div className="space-y-1.5">
                 <label
                   htmlFor="login-username"
-                  className="block font-mono text-[var(--muted-foreground)]"
+                  className="block font-mono text-[11px] uppercase tracking-wider text-[var(--muted-foreground)]"
                 >
                   Username
                 </label>
@@ -404,18 +401,18 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
                   autoComplete="username"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  placeholder="nithi"
+                  placeholder="Enter username"
                   autoFocus
-                  className="w-full h-9 px-3 rounded-[2px] bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono placeholder:text-[var(--placeholder)] ring-focus"
+                  className="w-full h-10 px-3 rounded-[3px] bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] font-mono placeholder:text-[var(--placeholder)] ring-focus"
                 />
               </div>
 
               <button
                 type="submit"
                 disabled={submitting || !username.trim()}
-                className="w-full h-9 rounded-[3px] surface-paper font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50"
+                className="w-full h-10 rounded-[3px] surface-paper font-semibold tracking-tight hover:opacity-90 cursor-pointer disabled:opacity-45 transition-opacity"
               >
-                {submitting ? "กำลังตรวจสอบ..." : "ดำเนินการต่อ →"}
+                {submitting ? "Signing in..." : "Sign in"}
               </button>
             </form>
           )}
@@ -472,42 +469,57 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
 
           {/* STEP 2A-2: Optional MFA Choice (Enroll now OR Skip!) */}
           {stage === "mfa-choice" && (
-            <div className="space-y-3.5">
-              <div className="space-y-1">
+            <div className="space-y-5">
+              <div className="space-y-1.5">
+                <div className="inline-flex items-center gap-1.5 font-mono text-[11px] text-[var(--success)]">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[var(--success)]" />
+                  เข้าสู่ระบบสำเร็จ
+                </div>
                 <h1 className="text-sm font-semibold text-[var(--foreground)]">
-                  เข้าสู่ระบบสำเร็จ · ตั้งค่า Authenticator (MFA)?
+                  ตั้งค่า Authenticator (MFA)
                 </h1>
-                <p className="text-[var(--muted-foreground)]">
-                  คุณสามารถลงทะเบียนแอป Authenticator ตอนนี้เพื่อให้ครั้งถัดไปล็อกอินด้วย{" "}
-                  <span className="text-[var(--foreground)] font-mono">
-                    Username + รหัส 6 หลัก
-                  </span>{" "}
-                  หรือข้ามไปก่อนแล้วค่อยมาตั้งค่าเองในหน้า{" "}
-                  <span className="text-[var(--foreground)]">โปรไฟล์ / MFA</span> ทีหลังได้
+                <p className="text-[var(--muted-foreground)] leading-relaxed">
+                  เปิดใช้รหัสยืนยัน 6 หลักสำหรับครั้งถัดไป หรือตั้งค่าภายหลังได้ที่หน้า{" "}
+                  <span className="text-[var(--foreground)]">โปรไฟล์</span>
                 </p>
               </div>
 
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 <button
                   type="button"
+                  disabled={navigating}
                   onClick={() => {
                     setQrPayload(null);
                     setError("");
                     setStage("setup-totp");
                   }}
-                  className="w-full h-9 rounded-[3px] surface-paper font-semibold hover:opacity-90 cursor-pointer"
+                  className="w-full h-10 rounded-[3px] surface-paper font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50 inline-flex items-center justify-center gap-2 transition-opacity"
                 >
-                  ลงทะเบียน Authenticator (MFA) ตอนนี้
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                  <span>ตั้งค่า Authenticator</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    router.replace("/");
-                    router.refresh();
-                  }}
-                  className="w-full h-9 rounded-[3px] border border-[var(--border)] bg-[var(--background)] surface-hover font-medium cursor-pointer"
+                  disabled={navigating}
+                  onClick={enterConsole}
+                  className="w-full h-10 rounded-[3px] border border-[var(--border)] bg-[var(--background)] surface-hover text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-medium cursor-pointer disabled:opacity-60 transition-colors"
                 >
-                  ข้ามไปก่อน · เข้าใช้งานเลย (Skip) →
+                  {navigating
+                    ? "กำลังเข้าสู่ Console..."
+                    : "ข้าม (Skip) เข้าใช้งาน →"}
                 </button>
               </div>
             </div>
@@ -592,17 +604,19 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
               <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => {
-                    router.replace("/");
-                    router.refresh();
-                  }}
-                  className="h-9 px-3 rounded-[3px] border border-[var(--border)] bg-[var(--background)] surface-hover cursor-pointer"
+                  disabled={submitting || navigating}
+                  onClick={enterConsole}
+                  className="h-9 px-3 rounded-[3px] border border-[var(--border)] bg-[var(--background)] surface-hover cursor-pointer disabled:opacity-50"
                 >
-                  ข้ามก่อน
+                  {navigating ? "กำลังเข้า..." : "ข้ามก่อน"}
                 </button>
                 <button
                   type="submit"
-                  disabled={submitting || totpCode.replace(/\D/g, "").length < 6}
+                  disabled={
+                    submitting ||
+                    navigating ||
+                    totpCode.replace(/\D/g, "").length < 6
+                  }
                   className="flex-1 h-9 rounded-[3px] surface-paper font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50"
                 >
                   {submitting ? "กำลังยืนยัน..." : "ยืนยันและเปิดใช้งาน"}
@@ -647,13 +661,11 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    router.replace("/");
-                    router.refresh();
-                  }}
-                  className="flex-1 h-9 rounded-[3px] surface-paper font-semibold hover:opacity-90 cursor-pointer"
+                  disabled={navigating}
+                  onClick={enterConsole}
+                  className="flex-1 h-9 rounded-[3px] surface-paper font-semibold hover:opacity-90 cursor-pointer disabled:opacity-60"
                 >
-                  เข้าสู่ Console →
+                  {navigating ? "กำลังเข้าสู่ Console..." : "เข้าสู่ Console →"}
                 </button>
               </div>
             </div>
@@ -719,10 +731,10 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
 
               <button
                 type="submit"
-                disabled={submitting || !totpCode.trim()}
+                disabled={submitting || navigating || !totpCode.trim()}
                 className="w-full h-9 rounded-[3px] surface-paper font-semibold hover:opacity-90 cursor-pointer disabled:opacity-50"
               >
-                {submitting ? "กำลังตรวจสอบ..." : "เข้าสู่ระบบ"}
+                {submitting || navigating ? "กำลังตรวจสอบ..." : "เข้าสู่ระบบ"}
               </button>
 
               <div className="pt-1 text-center">

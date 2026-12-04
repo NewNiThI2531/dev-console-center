@@ -103,6 +103,7 @@ export interface ConsoleStore {
     defaultPinned: boolean
   ): Promise<boolean>;
   getPinOverride(projectId: string): Promise<boolean | undefined>;
+  listPinOverrides(): Promise<Map<string, boolean>>;
 
   // Project runtime actions (stop / run / redeploy)
   listRuntimeStates(): Promise<Map<string, ProjectRuntimeRecord>>;
@@ -150,6 +151,7 @@ class PostgresStore implements ConsoleStore {
   driver = "postgres";
   private pool: Pool;
   private initialized: Promise<void>;
+  private bootstrapDone = false;
 
   constructor(databaseUrl: string) {
     this.pool = new Pool({
@@ -262,11 +264,15 @@ class PostgresStore implements ConsoleStore {
   }
 
   async ensureBootstrapAdmin(): Promise<void> {
+    if (this.bootstrapDone) return;
     await this.initialized;
     const { rows } = await this.pool.query(
       `SELECT COUNT(*)::int AS cnt FROM console_users WHERE role = 'admin'`
     );
-    if ((rows[0]?.cnt || 0) > 0) return;
+    if ((rows[0]?.cnt || 0) > 0) {
+      this.bootstrapDone = true;
+      return;
+    }
 
     const cfg = getServerConfig();
     if (!cfg.consoleUsername || !cfg.consolePassword) return;
@@ -292,6 +298,7 @@ class PostgresStore implements ConsoleStore {
         now,
       ]
     );
+    this.bootstrapDone = true;
   }
 
   async listUsers(): Promise<ConsoleUserRecord[]> {
@@ -534,6 +541,11 @@ class PostgresStore implements ConsoleStore {
     );
     if (!rows.length) return undefined;
     return Boolean(rows[0].pinned);
+  }
+
+  async listPinOverrides(): Promise<Map<string, boolean>> {
+    // Postgres stores all pin overrides directly in project_links, which listLinks() already loads.
+    return new Map();
   }
 
   async listRuntimeStates(): Promise<Map<string, ProjectRuntimeRecord>> {
@@ -1022,6 +1034,11 @@ class LocalFileStore implements ConsoleStore {
   async getPinOverride(projectId: string): Promise<boolean | undefined> {
     this.load();
     return projectId in this.state.pins ? this.state.pins[projectId] : undefined;
+  }
+
+  async listPinOverrides(): Promise<Map<string, boolean>> {
+    this.load();
+    return new Map(Object.entries(this.state.pins || {}));
   }
 
   async listRuntimeStates(): Promise<Map<string, ProjectRuntimeRecord>> {

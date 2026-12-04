@@ -1,3 +1,5 @@
+import { getSyncIntervalMs } from "@/lib/sync-schedule";
+
 export interface ServerConfig {
   authSecret: string;
   consoleUsername: string;
@@ -35,9 +37,11 @@ export function getServerConfig(): ServerConfig {
   // Demo version on main disables MFA by default; set MFA_ENABLED=true to re-enable TOTP MFA
   const mfaEnabled = process.env.MFA_ENABLED?.trim().toLowerCase() === "true";
 
-  const parsedTtl = Number.parseInt(process.env.CACHE_TTL_SECONDS || "30", 10);
+  const parsedTtl = Number.parseInt(process.env.CACHE_TTL_SECONDS || "", 10);
   const cacheTtlMs =
-    Number.isFinite(parsedTtl) && parsedTtl > 0 ? parsedTtl * 1000 : 30_000;
+    Number.isFinite(parsedTtl) && parsedTtl > 0
+      ? parsedTtl * 1000
+      : getSyncIntervalMs();
 
   const authSecret =
     process.env.AUTH_SECRET?.trim() ||

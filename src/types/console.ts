@@ -22,6 +22,7 @@ export interface ProviderStatus {
   message?: string;
   latency_ms: number;
   checked_at: string;
+  token_expires_at?: string | null;
 }
 
 export interface ProviderHealthMap {

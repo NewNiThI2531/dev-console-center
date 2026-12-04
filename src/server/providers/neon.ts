@@ -61,11 +61,16 @@ function formatCu(minCu?: number, maxCu?: number): string {
   return `${min}–${max} CU`;
 }
 
+export interface NeonFetchResult {
+  projects: NeonInfo[];
+  tokenExpiresAt: string | null;
+}
+
 export async function fetchNeonProjects(
   apiKey: string,
   timeoutMs = 8000,
   baseUrl = DEFAULT_BASE_URL
-): Promise<NeonInfo[]> {
+): Promise<NeonFetchResult> {
   if (!apiKey) throw new Error("NEON_API_KEY not configured");
 
   const base = baseUrl.replace(/\/$/, "");
@@ -88,43 +93,51 @@ export async function fetchNeonProjects(
       let minCu = p.default_endpoint_settings?.autoscaling_limit_min_cu;
       let maxCu = p.default_endpoint_settings?.autoscaling_limit_max_cu;
 
-      try {
-        const epResp = await fetchJson<ApiEndpointsResp>(
-          `${base}/projects/${encodeURIComponent(p.id)}/endpoints`,
-          apiKey,
-          timeoutMs
-        );
-        for (const ep of epResp.endpoints || []) {
-          if (ep.current_state?.toLowerCase() === "active") {
-            state = "active";
-          }
-          if (ep.autoscaling_limit_min_cu) minCu = ep.autoscaling_limit_min_cu;
-          if (ep.autoscaling_limit_max_cu) maxCu = ep.autoscaling_limit_max_cu;
-        }
-      } catch {
-        // Non-fatal
-      }
-
       const branches: string[] = [];
       const branchDetails: NeonBranchDetail[] = [];
-      try {
-        const brResp = await fetchJson<ApiBranchesResp>(
-          `${base}/projects/${encodeURIComponent(p.id)}/branches`,
-          apiKey,
-          timeoutMs
-        );
-        for (const b of brResp.branches || []) {
-          branches.push(b.name);
-          branchDetails.push({
-            id: b.id,
-            name: b.name,
-            primary: Boolean(b.primary),
-            updated_at: b.updated_at || new Date().toISOString(),
-          });
-        }
-      } catch {
-        // Non-fatal
-      }
+
+      await Promise.all([
+        (async () => {
+          try {
+            const epResp = await fetchJson<ApiEndpointsResp>(
+              `${base}/projects/${encodeURIComponent(p.id)}/endpoints`,
+              apiKey,
+              timeoutMs
+            );
+            for (const ep of epResp.endpoints || []) {
+              if (ep.current_state?.toLowerCase() === "active") {
+                state = "active";
+              }
+              if (ep.autoscaling_limit_min_cu)
+                minCu = ep.autoscaling_limit_min_cu;
+              if (ep.autoscaling_limit_max_cu)
+                maxCu = ep.autoscaling_limit_max_cu;
+            }
+          } catch {
+            // Non-fatal
+          }
+        })(),
+        (async () => {
+          try {
+            const brResp = await fetchJson<ApiBranchesResp>(
+              `${base}/projects/${encodeURIComponent(p.id)}/branches`,
+              apiKey,
+              timeoutMs
+            );
+            for (const b of brResp.branches || []) {
+              branches.push(b.name);
+              branchDetails.push({
+                id: b.id,
+                name: b.name,
+                primary: Boolean(b.primary),
+                updated_at: b.updated_at || new Date().toISOString(),
+              });
+            }
+          } catch {
+            // Non-fatal
+          }
+        })(),
+      ]);
       if (branches.length === 0) branches.push("main");
 
       const storageMb = Math.max(
@@ -153,7 +166,10 @@ export async function fetchNeonProjects(
   }
 
   await Promise.all(
-    Array.from({ length: Math.min(6, projects.length) }, () => worker())
+    Array.from({ length: Math.min(10, projects.length) }, () => worker())
   );
-  return results;
+  return {
+    projects: results,
+    tokenExpiresAt: process.env.NEON_API_KEY_EXPIRES_AT?.trim() || "never",
+  };
 }

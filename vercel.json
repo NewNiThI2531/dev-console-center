@@ -1,0 +1,17 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "console-sync-daytime": {
+      "schedule": "*/30 6-21 * * *",
+      "timezone": "Asia/Bangkok",
+      "path": "/api/cron/health",
+      "requestMethod": "POST"
+    },
+    "console-sync-night": {
+      "schedule": "0 22-23,0-5 * * *",
+      "timezone": "Asia/Bangkok",
+      "path": "/api/cron/health",
+      "requestMethod": "POST"
+    }
+  }
+}

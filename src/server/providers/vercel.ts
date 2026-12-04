@@ -8,6 +8,11 @@ export interface VercelProjectBundle {
   updatedAtIso: string;
 }
 
+export interface VercelFetchResult {
+  projects: VercelProjectBundle[];
+  tokenExpiresAt: string | null;
+}
+
 interface ApiProject {
   id: string;
   name: string;
@@ -132,22 +137,54 @@ async function fetchJson<T>(
   return (await res.json()) as T;
 }
 
+async function fetchVercelTokenExpiration(
+  base: string,
+  token: string,
+  timeoutMs: number
+): Promise<string | null> {
+  try {
+    const res = await fetch(`${base}/v5/user/tokens/current`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "User-Agent": "devconsole/2.0",
+      },
+      signal: AbortSignal.timeout(Math.min(timeoutMs, 4000)),
+      cache: "no-store",
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      token?: { expiresAt?: number | null };
+    };
+    const exp = data.token?.expiresAt;
+    if (typeof exp === "number" && exp > 0) {
+      return new Date(exp).toISOString();
+    }
+    if (data.token) return "never";
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchVercelProjects(
   token: string,
   teamId = "",
   timeoutMs = 8000,
   baseUrl = DEFAULT_BASE_URL
-): Promise<VercelProjectBundle[]> {
+): Promise<VercelFetchResult> {
   if (!token) throw new Error("VERCEL_TOKEN not configured");
 
   const base = baseUrl.replace(/\/$/, "");
-  const pResp = await fetchJson<{ projects: ApiProject[] }>(
-    base,
-    "/v9/projects?limit=50",
-    token,
-    teamId,
-    timeoutMs
-  );
+  const [pResp, tokenExpiresAt] = await Promise.all([
+    fetchJson<{ projects: ApiProject[] }>(
+      base,
+      "/v9/projects?limit=50",
+      token,
+      teamId,
+      timeoutMs
+    ),
+    fetchVercelTokenExpiration(base, token, timeoutMs),
+  ]);
 
   const projects = pResp.projects || [];
   const results = new Array<VercelProjectBundle>(projects.length);
@@ -162,22 +199,42 @@ export async function fetchVercelProjects(
         p.link?.org && p.link?.repo ? `${p.link.org}/${p.link.repo}` : "";
 
       const domains: string[] = [];
-      try {
-        const dResp = await fetchJson<{
-          domains: Array<{ name: string; verified?: boolean }>;
-        }>(
-          base,
-          `/v9/projects/${encodeURIComponent(p.id)}/domains`,
-          token,
-          teamId,
-          timeoutMs
-        );
-        for (const d of dResp.domains || []) {
-          if (d.name) domains.push(d.name);
-        }
-      } catch {
-        // Fallback to targets below
-      }
+      let apiDeps: ApiDeployment[] = [];
+
+      await Promise.all([
+        (async () => {
+          try {
+            const dResp = await fetchJson<{
+              domains: Array<{ name: string; verified?: boolean }>;
+            }>(
+              base,
+              `/v9/projects/${encodeURIComponent(p.id)}/domains`,
+              token,
+              teamId,
+              timeoutMs
+            );
+            for (const d of dResp.domains || []) {
+              if (d.name) domains.push(d.name);
+            }
+          } catch {
+            // Fallback to targets below
+          }
+        })(),
+        (async () => {
+          try {
+            const depResp = await fetchJson<{ deployments: ApiDeployment[] }>(
+              base,
+              `/v6/deployments?projectId=${encodeURIComponent(p.id)}&limit=10`,
+              token,
+              teamId,
+              timeoutMs
+            );
+            apiDeps = depResp.deployments || [];
+          } catch {
+            apiDeps = [];
+          }
+        })(),
+      ]);
 
       if (domains.length === 0 && p.targets?.production) {
         for (const alias of p.targets.production.alias || []) {
@@ -186,20 +243,6 @@ export async function fetchVercelProjects(
         if (domains.length === 0 && p.targets.production.url) {
           domains.push(p.targets.production.url);
         }
-      }
-
-      let apiDeps: ApiDeployment[] = [];
-      try {
-        const depResp = await fetchJson<{ deployments: ApiDeployment[] }>(
-          base,
-          `/v6/deployments?projectId=${encodeURIComponent(p.id)}&limit=10`,
-          token,
-          teamId,
-          timeoutMs
-        );
-        apiDeps = depResp.deployments || [];
-      } catch {
-        apiDeps = [];
       }
 
       let latestProd: DeploymentSummary | undefined;
@@ -293,7 +336,7 @@ export async function fetchVercelProjects(
   }
 
   await Promise.all(
-    Array.from({ length: Math.min(6, projects.length) }, () => worker())
+    Array.from({ length: Math.min(10, projects.length) }, () => worker())
   );
-  return results;
+  return { projects: results, tokenExpiresAt };
 }

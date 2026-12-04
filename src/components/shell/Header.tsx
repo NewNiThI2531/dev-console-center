@@ -15,15 +15,15 @@ interface HeaderProps {
 }
 
 const VIEW_TITLES: Record<ViewTab, string> = {
-  home: "ภาพรวม",
+  home: "Overview",
   mindmap: "Mind Map / Tree",
   dashboard: "Dashboard",
-  list: "รายการโปรเจกต์",
+  list: "Projects List",
   vercel: "Vercel Deployments",
   github: "GitHub Repositories",
   neon: "Neon Databases",
-  profile: "โปรไฟล์ & ความปลอดภัย (MFA)",
-  admin: "จัดการผู้ดูแลระบบ & ผู้ใช้งาน",
+  profile: "Profile & Security (MFA)",
+  admin: "User & Systems Management",
 };
 
 export function Header({
@@ -41,14 +41,14 @@ export function Header({
     currentUser.role === "admin" || currentUser.role === "operator";
 
   const tabletAndMobileStrip: Array<{ id: ViewTab; label: string }> = [
-    { id: "home", label: "ภาพรวม" },
+    { id: "home", label: "Overview" },
     { id: "mindmap", label: "Mind Map" },
     { id: "dashboard", label: "Dashboard" },
-    { id: "list", label: "รายการ" },
+    { id: "list", label: "Projects" },
     { id: "vercel", label: "Vercel" },
     { id: "github", label: "GitHub" },
     { id: "neon", label: "Neon" },
-    { id: "profile", label: "โปรไฟล์" },
+    { id: "profile", label: "Profile" },
     ...(currentUser.role === "admin"
       ? [{ id: "admin" as const, label: "Admin" }]
       : []),

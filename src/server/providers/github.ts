@@ -29,11 +29,16 @@ interface ApiCheckRunsResp {
   }>;
 }
 
-async function fetchJson<T>(
+export interface GitHubFetchResult {
+  repos: GitHubInfo[];
+  tokenExpiresAt: string | null;
+}
+
+async function fetchJsonWithHeaders<T>(
   url: string,
   token: string,
   timeoutMs: number
-): Promise<T> {
+): Promise<{ data: T; headers: Headers }> {
   const res = await fetch(url, {
     headers: {
       Authorization: `Bearer ${token}`,
@@ -47,7 +52,25 @@ async function fetchJson<T>(
   if (!res.ok) {
     throw new Error(`GitHub API ${res.status} on ${url}`);
   }
-  return (await res.json()) as T;
+  return { data: (await res.json()) as T, headers: res.headers };
+}
+
+async function fetchJson<T>(
+  url: string,
+  token: string,
+  timeoutMs: number
+): Promise<T> {
+  const { data } = await fetchJsonWithHeaders<T>(url, token, timeoutMs);
+  return data;
+}
+
+function parseGitHubExpiration(raw: string | null): string | null {
+  if (!raw || !raw.trim()) return "never";
+  const parsed = new Date(raw.trim());
+  if (!Number.isNaN(parsed.getTime())) {
+    return parsed.toISOString();
+  }
+  return raw.trim();
 }
 
 function summarizeChecks(resp: ApiCheckRunsResp): GitHubInfo["ci_status"] {
@@ -97,16 +120,26 @@ export async function fetchGitHubRepos(
   token: string,
   timeoutMs = 8000,
   baseUrl = DEFAULT_BASE_URL
-): Promise<GitHubInfo[]> {
+): Promise<GitHubFetchResult> {
   if (!token) throw new Error("GITHUB_TOKEN not configured");
 
   const base = baseUrl.replace(/\/$/, "");
   const allRepos: ApiRepo[] = [];
+  let tokenExpiresAt: string | null = null;
 
   for (let page = 1; page <= 2; page++) {
     const url = `${base}/user/repos?sort=pushed&direction=desc&per_page=50&page=${page}&affiliation=owner,collaborator`;
     try {
-      const batch = await fetchJson<ApiRepo[]>(url, token, timeoutMs);
+      const { data: batch, headers } = await fetchJsonWithHeaders<ApiRepo[]>(
+        url,
+        token,
+        timeoutMs
+      );
+      if (page === 1) {
+        tokenExpiresAt = parseGitHubExpiration(
+          headers.get("github-authentication-token-expiration")
+        );
+      }
       allRepos.push(...batch);
       if (batch.length < 50) break;
     } catch (err) {
@@ -117,7 +150,7 @@ export async function fetchGitHubRepos(
 
   const activeRepos = allRepos.filter((r) => !r.archived).slice(0, 40);
 
-  return mapWithConcurrency(activeRepos, 8, async (repo) => {
+  const repos = await mapWithConcurrency(activeRepos, 12, async (repo) => {
     const branch = repo.default_branch || "main";
     const info: GitHubInfo = {
       id: repo.id,
@@ -133,54 +166,61 @@ export async function fetchGitHubRepos(
       pushed_at: repo.pushed_at,
     };
 
-    try {
-      const commit = await fetchJson<ApiCommitResp>(
-        `${base}/repos/${repo.full_name}/commits/${encodeURIComponent(branch)}`,
-        token,
-        timeoutMs
-      );
-      if (commit.sha) {
-        info.head_sha_full = commit.sha;
-        info.head_sha = commit.sha.slice(0, 7);
-        const rawMsg = commit.commit?.message || "";
-        info.commit_msg = rawMsg.split("\n")[0]?.trim() || "";
-        info.commit_url =
-          commit.html_url || `${repo.html_url}/commit/${info.head_sha}`;
-        if (commit.commit?.author?.date) {
-          if (
-            new Date(commit.commit.author.date).getTime() >
-            new Date(info.pushed_at).getTime()
-          ) {
-            info.pushed_at = commit.commit.author.date;
+    const commitTask = (async () => {
+      try {
+        const commit = await fetchJson<ApiCommitResp>(
+          `${base}/repos/${repo.full_name}/commits/${encodeURIComponent(branch)}`,
+          token,
+          timeoutMs
+        );
+        if (commit.sha) {
+          info.head_sha_full = commit.sha;
+          info.head_sha = commit.sha.slice(0, 7);
+          const rawMsg = commit.commit?.message || "";
+          info.commit_msg = rawMsg.split("\n")[0]?.trim() || "";
+          info.commit_url =
+            commit.html_url || `${repo.html_url}/commit/${info.head_sha}`;
+          if (commit.commit?.author?.date) {
+            if (
+              new Date(commit.commit.author.date).getTime() >
+              new Date(info.pushed_at).getTime()
+            ) {
+              info.pushed_at = commit.commit.author.date;
+            }
+          }
+
+          try {
+            const checks = await fetchJson<ApiCheckRunsResp>(
+              `${base}/repos/${repo.full_name}/commits/${commit.sha}/check-runs?per_page=20`,
+              token,
+              timeoutMs
+            );
+            info.ci_status = summarizeChecks(checks);
+          } catch {
+            // Non-fatal
           }
         }
-
-        try {
-          const checks = await fetchJson<ApiCheckRunsResp>(
-            `${base}/repos/${repo.full_name}/commits/${commit.sha}/check-runs?per_page=20`,
-            token,
-            timeoutMs
-          );
-          info.ci_status = summarizeChecks(checks);
-        } catch {
-          // Non-fatal
-        }
+      } catch {
+        // Non-fatal
       }
-    } catch {
-      // Non-fatal
-    }
+    })();
 
-    try {
-      const prs = await fetchJson<Array<{ number: number }>>(
-        `${base}/repos/${repo.full_name}/pulls?state=open&per_page=30`,
-        token,
-        timeoutMs
-      );
-      info.open_prs = prs.length;
-    } catch {
-      // Non-fatal
-    }
+    const prsTask = (async () => {
+      try {
+        const prs = await fetchJson<Array<{ number: number }>>(
+          `${base}/repos/${repo.full_name}/pulls?state=open&per_page=30`,
+          token,
+          timeoutMs
+        );
+        info.open_prs = prs.length;
+      } catch {
+        // Non-fatal
+      }
+    })();
 
+    await Promise.all([commitTask, prsTask]);
     return info;
   });
+
+  return { repos, tokenExpiresAt };
 }
