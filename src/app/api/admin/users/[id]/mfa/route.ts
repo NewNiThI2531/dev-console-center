@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { getCurrentUser, isAdmin } from "@/lib/auth";
+import { recordAudit } from "@/server/audit";
 import { getStore, toUserDTO } from "@/server/db";
 
 export async function DELETE(
@@ -31,6 +32,14 @@ export async function DELETE(
     enrolled_at: null,
     failed_attempts: 0,
     locked_until: null,
+  });
+
+  await recordAudit({
+    actor_username: actor.username,
+    actor_role: actor.role,
+    action: "user.mfa_reset",
+    target: updated.username,
+    detail: "Admin removed TOTP MFA",
   });
 
   return NextResponse.json({

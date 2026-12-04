@@ -7,6 +7,7 @@ import {
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
 } from "@/lib/auth";
+import { recordAudit } from "@/server/audit";
 import { getServerConfig } from "@/server/config";
 import { getStore, toUserDTO } from "@/server/db";
 import { verifyPasswordHash } from "@/server/password";
@@ -76,6 +77,16 @@ export async function POST(request: NextRequest) {
 
   if (!verifyPasswordHash(password, user.password_hash)) {
     await store.saveUser(applyFailedAttempt(user));
+    await recordAudit(
+      {
+        actor_username: user.username,
+        actor_role: user.role,
+        action: "auth.login_failed",
+        status: "denied",
+        detail: "Invalid password",
+      },
+      request
+    );
     metric("console.auth.attempts", 1, { method: "password", outcome: "denied" });
     return NextResponse.json(
       { error: "Username หรือ Password ไม่ถูกต้อง" },
@@ -91,6 +102,15 @@ export async function POST(request: NextRequest) {
   });
 
   const sessionToken = createSignedToken(updated, "session");
+  await recordAudit(
+    {
+      actor_username: updated.username,
+      actor_role: updated.role,
+      action: "auth.login",
+      detail: cfg.mfaEnabled ? "Password login (MFA optional)" : "Demo password login",
+    },
+    request
+  );
   metric("console.auth.attempts", 1, { method: "password", outcome: "success" });
 
   const response = NextResponse.json({

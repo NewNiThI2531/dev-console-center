@@ -1,11 +1,14 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import type {
   EventItem,
   Project,
+  ProjectHealthSummaryDTO,
   UnlinkedDB,
   ViewTab,
 } from "@/types/console";
+import { fetchHealthHistory } from "@/lib/api-client";
 
 interface DashboardViewProps {
   projects: Project[];
@@ -22,6 +25,22 @@ export function DashboardView({
   onInspectProject,
   onSelectTab,
 }: DashboardViewProps) {
+  const [healthHistory, setHealthHistory] = useState<ProjectHealthSummaryDTO[]>(
+    []
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchHealthHistory(24)
+      .then((res) => {
+        if (!cancelled) setHealthHistory(res.summaries);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [projects]);
+
   const driftOrIssues = projects.filter(
     (p) => p.has_drift || p.status !== "ready"
   );
@@ -193,6 +212,66 @@ export function DashboardView({
             )}
           </div>
         </div>
+        {/* 24h Uptime & Ping History (from health_history table) */}
+        {healthHistory.length > 0 && (
+          <div className="panel-frame rounded-[4px] overflow-hidden">
+            <div className="h-10 px-3.5 panel-header flex items-center justify-between">
+              <span className="text-xs font-semibold">
+                Uptime &amp; Ping History (24h)
+              </span>
+              <span className="text-xs font-mono text-[var(--muted-foreground)]">
+                health_history
+              </span>
+            </div>
+            <div className="divide-y divide-[var(--border)] text-xs">
+              {healthHistory.map((h) => {
+                const proj = projects.find((p) => p.id === h.project_id);
+                return (
+                  <div
+                    key={h.project_id}
+                    onClick={() => proj && onInspectProject(proj.id)}
+                    className="px-3.5 py-2.5 flex items-center justify-between gap-3 surface-hover cursor-pointer"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-medium truncate">
+                        {proj?.name || h.project_id}
+                      </div>
+                      <div className="font-mono text-[var(--muted-foreground)] truncate">
+                        {h.domain} · avg {h.avg_latency_ms}ms ({h.total_checks}{" "}
+                        checks)
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <div className="hidden sm:flex items-center gap-0.5">
+                        {h.recent.slice(-16).map((pt, idx) => (
+                          <span
+                            key={`${pt.checked_at}-${idx}`}
+                            title={`HTTP ${pt.http_code} · ${pt.latency_ms}ms`}
+                            className={`w-1.5 h-4 rounded-[1px] ${
+                              pt.ok
+                                ? "bg-[var(--success)]"
+                                : "bg-[var(--error)]"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                      <span
+                        className={`font-mono tabular-nums font-semibold ${
+                          h.uptime_pct >= 99
+                            ? "text-[var(--success)]"
+                            : "text-[var(--warning)]"
+                        }`}
+                      >
+                        {h.uptime_pct.toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Right Column (5/12): Neon Quotas + Recent Events */}

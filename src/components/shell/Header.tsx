@@ -10,6 +10,7 @@ interface HeaderProps {
   syncing: boolean;
   onSync: () => void;
   onOpenLinkModal: () => void;
+  onOpenMobileMenu: () => void;
   currentUser: UserProfileDTO;
 }
 
@@ -33,11 +34,13 @@ export function Header({
   syncing,
   onSync,
   onOpenLinkModal,
+  onOpenMobileMenu,
   currentUser,
 }: HeaderProps) {
   const canOperate =
     currentUser.role === "admin" || currentUser.role === "operator";
-  const mobileTabs: Array<{ id: ViewTab; label: string }> = [
+
+  const tabletAndMobileStrip: Array<{ id: ViewTab; label: string }> = [
     { id: "home", label: "ภาพรวม" },
     { id: "mindmap", label: "Mind Map" },
     { id: "dashboard", label: "Dashboard" },
@@ -45,17 +48,37 @@ export function Header({
     { id: "vercel", label: "Vercel" },
     { id: "github", label: "GitHub" },
     { id: "neon", label: "Neon" },
-    { id: "profile", label: "โปรไฟล์/MFA" },
+    { id: "profile", label: "โปรไฟล์" },
     ...(currentUser.role === "admin"
       ? [{ id: "admin" as const, label: "Admin" }]
       : []),
   ];
 
   return (
-    <header className="sticky top-0 z-20 bg-[var(--background)] border-b border-[var(--border)]">
-      <div className="h-12 px-4 sm:px-5 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <span className="md:hidden w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold shrink-0">
+    <header className="sticky top-0 z-20 bg-[var(--background)]/95 backdrop-blur-md border-b border-[var(--border)] safe-top">
+      <div className="h-12 px-3 sm:px-5 flex items-center justify-between gap-2.5">
+        <div className="flex items-center gap-2 min-w-0">
+          {/* Menu button for iPhone & iPad Portrait (< lg) */}
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="เปิดเมนูนำทาง"
+            className="lg:hidden w-9 h-9 -ml-1 rounded-[3px] surface-hover flex items-center justify-center text-[var(--foreground)] cursor-pointer shrink-0"
+          >
+            <svg
+              className="w-4 h-4"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+            >
+              <line x1="3" y1="6" x2="21" y2="6" />
+              <line x1="3" y1="12" x2="21" y2="12" />
+              <line x1="3" y1="18" x2="21" y2="18" />
+            </svg>
+          </button>
+
+          <span className="lg:hidden w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold shrink-0">
             C
           </span>
           <h1 className="text-sm font-semibold truncate">
@@ -68,12 +91,12 @@ export function Header({
           )}
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onSync}
             disabled={syncing}
-            className="h-7 px-2.5 rounded-[3px] text-xs font-medium bg-[var(--card)] border border-[var(--border)] surface-hover inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-70"
+            className="h-8 sm:h-7 px-2.5 rounded-[3px] text-xs font-medium bg-[var(--card)] border border-[var(--border)] surface-hover inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-70"
           >
             <svg
               className={`w-3.5 h-3.5 text-[var(--link)] ${
@@ -88,28 +111,29 @@ export function Header({
               <polyline points="1 20 1 14 7 14" />
               <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
             </svg>
-            <span>Sync</span>
+            <span className="hidden xs:inline sm:inline">Sync</span>
           </button>
 
           {canOperate ? (
             <button
               type="button"
               onClick={onOpenLinkModal}
-              className="h-7 px-3 rounded-[3px] text-xs font-semibold surface-paper hover:opacity-90 inline-flex items-center gap-1 cursor-pointer"
+              className="h-8 sm:h-7 px-2.5 sm:px-3 rounded-[3px] text-xs font-semibold surface-paper hover:opacity-90 inline-flex items-center gap-1 cursor-pointer"
             >
-              <span>+ เพิ่มโปรเจกต์</span>
+              <span className="sm:hidden">+ ผูก</span>
+              <span className="hidden sm:inline">+ เพิ่มโปรเจกต์</span>
             </button>
           ) : (
-            <span className="h-7 px-2.5 rounded-[2px] tag-web font-mono text-xs inline-flex items-center">
-              Monitor Only
+            <span className="h-7 px-2 rounded-[2px] tag-web font-mono text-xs inline-flex items-center">
+              Monitor
             </span>
           )}
         </div>
       </div>
 
-      {/* Mobile Horizontal Nav Strip */}
-      <div className="flex md:hidden items-center border-t border-[var(--border)] overflow-x-auto no-scrollbar px-2">
-        {mobileTabs.map((t) => {
+      {/* Horizontal Nav Strip on iPad Portrait (md to lg) + Platform quick strip on iPhone */}
+      <div className="flex lg:hidden items-center border-t border-[var(--border)] overflow-x-auto no-scrollbar px-2">
+        {tabletAndMobileStrip.map((t) => {
           const isCurrent = t.id === activeTab;
           return (
             <button
@@ -118,8 +142,8 @@ export function Header({
               onClick={() => onSelectTab(t.id)}
               className={
                 isCurrent
-                  ? "shrink-0 px-3 py-2 text-xs font-semibold whitespace-nowrap border-b-2 border-[var(--link)] text-[var(--foreground)] cursor-pointer"
-                  : "shrink-0 px-3 py-2 text-xs font-medium whitespace-nowrap border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer"
+                  ? "shrink-0 px-3 py-2.5 text-xs font-semibold whitespace-nowrap border-b-2 border-[var(--link)] text-[var(--foreground)] cursor-pointer"
+                  : "shrink-0 px-3 py-2.5 text-xs font-medium whitespace-nowrap border-b-2 border-transparent text-[var(--muted-foreground)] cursor-pointer"
               }
             >
               {t.label}

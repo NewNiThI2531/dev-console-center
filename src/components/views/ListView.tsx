@@ -87,7 +87,154 @@ export function ListView({
         )}
       </div>
 
-      <div className="overflow-x-auto">
+      {/* Mobile Stacked Cards for iPhone 13+ (< md) */}
+      <div className="md:hidden divide-y divide-[var(--border)] text-xs">
+        {items.map((p) => {
+          const borderLeft =
+            p.runtime_state === "stopped" || p.status === "error"
+              ? "3px solid var(--error)"
+              : p.status === "building" || p.has_drift
+                ? "3px solid var(--warning)"
+                : "3px solid transparent";
+
+          return (
+            <div
+              key={`mob-${p.id}`}
+              onClick={() => onInspectProject(p.id)}
+              style={{ borderLeft }}
+              className="p-3.5 space-y-2.5 surface-hover active:bg-[var(--foreground)]/10 cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 flex items-start gap-2">
+                  <button
+                    type="button"
+                    disabled={!canOperate}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (canOperate) onTogglePin(p.id);
+                    }}
+                    aria-label="ปักหมุด"
+                    className={`w-7 h-7 -mt-1 -ml-1 rounded-[2px] flex items-center justify-center text-sm shrink-0 ${
+                      p.pinned
+                        ? "text-[var(--warning)]"
+                        : "text-[var(--muted-foreground)] opacity-45"
+                    }`}
+                  >
+                    ★
+                  </button>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-[var(--foreground)] truncate">
+                      {p.name}
+                    </div>
+                    {p.domain && (
+                      <div className="font-mono text-[var(--link)] truncate">
+                        {p.domain}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="text-right font-mono shrink-0">
+                  {p.runtime_state === "stopped" ? (
+                    <span className="px-1.5 py-0.5 rounded-[2px] tag-error">
+                      Stopped
+                    </span>
+                  ) : p.status === "error" ? (
+                    <span className="px-1.5 py-0.5 rounded-[2px] tag-error">
+                      Error
+                    </span>
+                  ) : p.status === "building" ? (
+                    <span className="px-1.5 py-0.5 rounded-[2px] tag-warning">
+                      Building
+                    </span>
+                  ) : (
+                    <span className="text-[var(--link)] tabular-nums">
+                      {p.latency_ms > 0 ? `${p.latency_ms}ms` : "Ready"}
+                    </span>
+                  )}
+                  <div className="text-[11px] text-[var(--muted-foreground)] mt-0.5">
+                    {p.updated_at}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-[var(--muted-foreground)]">
+                {p.github && (
+                  <span className="px-1.5 py-0.5 rounded-[2px] tag-github truncate max-w-[190px]">
+                    {p.github.default_branch}@{p.github.head_sha}
+                  </span>
+                )}
+                {p.has_drift && (
+                  <span className="px-1.5 py-0.5 rounded-[2px] tag-warning">
+                    SHA Drift
+                  </span>
+                )}
+                {p.neon && (
+                  <span className="px-1.5 py-0.5 rounded-[2px] tag-neon">
+                    {p.neon.project} · {p.neon.storage_mb}MB
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-center gap-1.5 pt-0.5 font-mono">
+                {p.domain && (
+                  <a
+                    href={`https://${p.domain}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="h-8 px-3 rounded-[2px] surface-paper font-semibold inline-flex items-center"
+                  >
+                    Open ↗
+                  </a>
+                )}
+                {p.vercel && (
+                  <a
+                    href={p.status !== "ready" ? p.vercel.logs_url : p.vercel.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className={`h-8 px-2.5 rounded-[2px] inline-flex items-center ${
+                      p.status === "error"
+                        ? "tag-error"
+                        : p.status === "building"
+                          ? "tag-warning"
+                          : "border border-[var(--border)] bg-[var(--background)]"
+                    }`}
+                  >
+                    {p.status !== "ready" ? "Logs ↗" : "VC ↗"}
+                  </a>
+                )}
+                {p.github && (
+                  <a
+                    href={p.github.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="h-8 px-2.5 rounded-[2px] border border-[var(--border)] bg-[var(--background)] text-[var(--chart-4)] inline-flex items-center"
+                  >
+                    GH
+                  </a>
+                )}
+                {p.neon && (
+                  <a
+                    href={p.neon.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={(e) => e.stopPropagation()}
+                    className="h-8 px-2.5 rounded-[2px] border border-[var(--border)] bg-[var(--background)] text-[var(--success)] inline-flex items-center"
+                  >
+                    DB
+                  </a>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Dense Table for iPad & Desktop (md+) */}
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse min-w-[760px]">
           <thead>
             <tr className="border-b border-[var(--border)] surface-subtle text-xs font-mono text-[var(--muted-foreground)]">

@@ -58,16 +58,25 @@ export function MindMapCanvas({
 }: MindMapCanvasProps) {
   const defaultZoom = compact ? 0.86 : 0.94;
   const [zoom, setZoom] = useState(defaultZoom);
-  const [pan, setPan] = useState({ x: compact ? 18 : 24, y: compact ? 18 : 20 });
+  const [pan, setPan] = useState({ x: compact ? 14 : 20, y: compact ? 14 : 18 });
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const isPanningRef = useRef(false);
   const panStartRef = useRef({ x: 0, y: 0 });
+  const activePointersRef = useRef<Map<number, { x: number; y: number }>>(
+    new Map()
+  );
+  const pinchStartDistRef = useRef<number | null>(null);
+  const pinchStartZoomRef = useRef<number>(defaultZoom);
 
-  // Reset pan when mode switches
+  // Adaptive default zoom for iPhone (390-430px) vs iPad/Desktop
   useEffect(() => {
-    setPan({ x: compact ? 18 : 24, y: compact ? 18 : 20 });
-  }, [mode, compact]);
+    if (typeof window === "undefined") return;
+    const isPhone = window.innerWidth < 640;
+    const targetZoom = isPhone ? (compact ? 0.66 : 0.72) : defaultZoom;
+    setZoom(targetZoom);
+    setPan({ x: isPhone ? 10 : compact ? 18 : 24, y: isPhone ? 12 : 18 });
+  }, [mode, compact, defaultZoom]);
 
   // Native non-passive wheel listener for smooth trackpad pan + Ctrl/Cmd zoom
   useEffect(() => {
@@ -115,12 +124,45 @@ export function MindMapCanvas({
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     const target = e.target as HTMLElement;
     if (target.closest("[data-node-action], button, a")) return;
-    isPanningRef.current = true;
-    panStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+    activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     e.currentTarget.setPointerCapture(e.pointerId);
+
+    if (activePointersRef.current.size === 2) {
+      const pts = Array.from(activePointersRef.current.values());
+      pinchStartDistRef.current = Math.hypot(
+        pts[1].x - pts[0].x,
+        pts[1].y - pts[0].y
+      );
+      pinchStartZoomRef.current = zoom;
+      isPanningRef.current = false;
+    } else if (activePointersRef.current.size === 1) {
+      isPanningRef.current = true;
+      panStartRef.current = { x: e.clientX - pan.x, y: e.clientY - pan.y };
+    }
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    if (activePointersRef.current.has(e.pointerId)) {
+      activePointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+
+    if (
+      activePointersRef.current.size === 2 &&
+      pinchStartDistRef.current &&
+      pinchStartDistRef.current > 0
+    ) {
+      const pts = Array.from(activePointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+      const scale = dist / pinchStartDistRef.current;
+      setZoom(
+        Math.min(
+          1.35,
+          Math.max(0.5, +(pinchStartZoomRef.current * scale).toFixed(2))
+        )
+      );
+      return;
+    }
+
     if (!isPanningRef.current) return;
     setPan({
       x: e.clientX - panStartRef.current.x,
@@ -128,8 +170,14 @@ export function MindMapCanvas({
     });
   }
 
-  function handlePointerUp() {
-    isPanningRef.current = false;
+  function handlePointerUp(e?: React.PointerEvent<HTMLDivElement>) {
+    if (e) activePointersRef.current.delete(e.pointerId);
+    if (activePointersRef.current.size < 2) {
+      pinchStartDistRef.current = null;
+    }
+    if (activePointersRef.current.size === 0) {
+      isPanningRef.current = false;
+    }
   }
 
   if (!layout) {
@@ -142,8 +190,8 @@ export function MindMapCanvas({
 
   const isLightBoard = surface === "light";
   const heightCls = compact
-    ? "h-[350px] sm:h-[385px]"
-    : "h-[560px] sm:h-[640px]";
+    ? "h-[320px] sm:h-[385px]"
+    : "h-[calc(100dvh-230px)] min-h-[420px] sm:h-[620px]";
 
   return (
     <div className="panel-frame rounded-[4px] overflow-hidden">

@@ -6,6 +6,7 @@ import {
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
 } from "@/lib/auth";
+import { recordAudit } from "@/server/audit";
 import { getStore, toUserDTO } from "@/server/db";
 import { hashPassword } from "@/server/password";
 import type { UserRole } from "@/types/console";
@@ -104,6 +105,17 @@ export async function PATCH(
       locked_until: null,
     });
 
+    await recordAudit(
+      {
+        actor_username: actor.username,
+        actor_role: actor.role,
+        action: "user.updated",
+        target: updated.username,
+        detail: `role=${updated.role} active=${updated.active}`,
+      },
+      request
+    );
+
     const response = NextResponse.json({
       ok: true,
       user: toUserDTO(updated),
@@ -166,5 +178,15 @@ export async function DELETE(
   }
 
   await store.deleteUser(id);
+  await recordAudit(
+    {
+      actor_username: actor.username,
+      actor_role: actor.role,
+      action: "user.deleted",
+      target: target.username,
+      detail: `Deleted ${target.role} account`,
+    },
+    _request
+  );
   return NextResponse.json({ ok: true, deleted: id });
 }

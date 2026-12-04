@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { metric } from "@vercel/functions";
 import { canOperate, getCurrentUser } from "@/lib/auth";
+import { recordAudit } from "@/server/audit";
 import { executeProjectAction } from "@/server/aggregator";
 
 export async function POST(
@@ -36,6 +37,16 @@ export async function POST(
 
   try {
     const result = await executeProjectAction(id, action, user.username);
+    await recordAudit(
+      {
+        actor_username: user.username,
+        actor_role: user.role,
+        action: `project.${action}`,
+        target: id,
+        detail: result.message,
+      },
+      request
+    );
     metric("console.api.requests", 1, {
       endpoint: `projects.${action}`,
       outcome: "success",

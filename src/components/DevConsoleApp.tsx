@@ -23,6 +23,7 @@ import {
 } from "@/lib/api-client";
 import { Sidebar } from "@/components/shell/Sidebar";
 import { Header } from "@/components/shell/Header";
+import { MobileBottomNav } from "@/components/shell/MobileBottomNav";
 import { TelemetryRibbon } from "@/components/shell/TelemetryRibbon";
 import { IncidentStrip } from "@/components/shell/IncidentStrip";
 import { Toolbar } from "@/components/shell/Toolbar";
@@ -91,6 +92,7 @@ export function DevConsoleApp({
 
   const [linkModalOpen, setLinkModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [syncing, setSyncing] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -430,6 +432,8 @@ export function DevConsoleApp({
         syncTimeLabel={formatSyncTime(snapshot.synced_at)}
         currentUser={currentUser}
         onLogout={handleLogout}
+        mobileOpen={mobileMenuOpen}
+        onCloseMobile={() => setMobileMenuOpen(false)}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -445,10 +449,11 @@ export function DevConsoleApp({
             setEditingProject(null);
             setLinkModalOpen(true);
           }}
+          onOpenMobileMenu={() => setMobileMenuOpen(true)}
           currentUser={currentUser}
         />
 
-        <main className="flex-1 p-4 sm:p-5 space-y-4 max-w-[1360px] w-full mx-auto">
+        <main className="flex-1 px-3 py-3.5 sm:p-5 pb-24 md:pb-6 space-y-4 max-w-[1360px] w-full mx-auto safe-x">
           {!isManagementTab && (
             <>
               <TelemetryRibbon telemetry={snapshot.telemetry} />
@@ -642,9 +647,17 @@ export function DevConsoleApp({
         />
       )}
 
+      {/* iPhone 13+ Bottom Navigation Dock */}
+      <MobileBottomNav
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+        onOpenMenu={() => setMobileMenuOpen(true)}
+        currentUser={currentUser}
+      />
+
       {/* Status Toast */}
       {toastMsg && (
-        <div className="fixed bottom-4 right-4 z-50 max-w-md surface-paper rounded-[3px] px-3.5 py-2 text-xs font-mono font-medium flex items-center gap-2">
+        <div className="fixed bottom-20 md:bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)] sm:max-w-md surface-paper rounded-[3px] px-3.5 py-2 text-xs font-mono font-medium flex items-center gap-2">
           <span className="w-1.5 h-1.5 rounded-[1px] bg-[var(--link)] shrink-0" />
           <span className="truncate">{toastMsg}</span>
         </div>

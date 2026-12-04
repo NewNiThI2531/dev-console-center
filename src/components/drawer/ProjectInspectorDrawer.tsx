@@ -61,7 +61,7 @@ export function ProjectInspectorDrawer({
       }}
       className="fixed inset-0 z-40 bg-black/50 flex justify-end"
     >
-      <div className="w-full max-w-lg bg-[var(--card)] border-l border-[var(--border)] h-full overflow-y-auto flex flex-col shadow-xl">
+      <div className="w-full sm:max-w-lg bg-[var(--card)] border-l border-[var(--border)] h-full overflow-y-auto flex flex-col shadow-xl safe-top safe-bottom">
         {/* Drawer Header */}
         <div className="px-5 py-3.5 panel-header flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 min-w-0">

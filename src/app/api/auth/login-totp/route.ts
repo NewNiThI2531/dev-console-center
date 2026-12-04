@@ -9,6 +9,7 @@ import {
   SESSION_COOKIE_NAME,
   sessionCookieOptions,
 } from "@/lib/auth";
+import { recordAudit } from "@/server/audit";
 import { getServerConfig } from "@/server/config";
 import { getStore, toUserDTO } from "@/server/db";
 import {
@@ -202,6 +203,15 @@ export async function POST(request: NextRequest) {
   });
 
   const sessionToken = createSignedToken(updated, "session");
+  await recordAudit(
+    {
+      actor_username: updated.username,
+      actor_role: updated.role,
+      action: "auth.login_totp",
+      detail: "Signed in via 6-digit TOTP",
+    },
+    request
+  );
   metric("console.auth.attempts", 1, { method: "totp", outcome: "success" });
 
   const response = NextResponse.json({

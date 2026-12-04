@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentUser, isAdmin } from "@/lib/auth";
+import { recordAudit } from "@/server/audit";
 import { getStore, toUserDTO } from "@/server/db";
 import type { UserRole } from "@/types/console";
 
@@ -70,6 +71,16 @@ export async function POST(request: NextRequest) {
       password,
       active: body.active !== false,
     });
+    await recordAudit(
+      {
+        actor_username: actor.username,
+        actor_role: actor.role,
+        action: "user.created",
+        target: created.username,
+        detail: `Role: ${created.role}`,
+      },
+      request
+    );
     return NextResponse.json(
       { ok: true, user: toUserDTO(created) },
       { status: 201 }

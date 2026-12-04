@@ -19,6 +19,8 @@ interface SidebarProps {
   syncTimeLabel: string;
   currentUser: UserProfileDTO;
   onLogout: () => void;
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 function providerDotClass(state: ProviderState, okColor: string): string {
@@ -38,19 +40,26 @@ export function Sidebar({
   syncTimeLabel,
   currentUser,
   onLogout,
+  mobileOpen = false,
+  onCloseMobile,
 }: SidebarProps) {
   const actorLogin = currentUser.username;
   const pinnedProjects = projects.filter((p) => p.pinned);
 
+  const handleSelect = (tab: ViewTab) => {
+    onSelectTab(tab);
+    onCloseMobile?.();
+  };
+
   const navItemClass = (tab: ViewTab) =>
     activeTab === tab
-      ? "w-full flex items-center justify-between px-2.5 py-1.5 rounded-[3px] text-xs font-semibold text-left cursor-pointer surface-active text-[var(--foreground)] border-l-2 border-[var(--link)] transition-colors"
-      : "w-full flex items-center justify-between px-2.5 py-1.5 rounded-[3px] text-xs font-medium text-left cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)] surface-hover border-l-2 border-transparent transition-colors";
+      ? "w-full min-h-[38px] lg:min-h-[30px] flex items-center justify-between px-2.5 py-1.5 rounded-[3px] text-xs font-semibold text-left cursor-pointer surface-active text-[var(--foreground)] border-l-2 border-[var(--link)] transition-colors"
+      : "w-full min-h-[38px] lg:min-h-[30px] flex items-center justify-between px-2.5 py-1.5 rounded-[3px] text-xs font-medium text-left cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)] surface-hover border-l-2 border-transparent transition-colors";
 
-  return (
-    <aside className="hidden md:flex md:flex-col w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] select-none">
+  const sidebarBody = (
+    <>
       {/* Workspace Header */}
-      <div className="h-12 px-4 border-b border-[var(--border)] flex items-center justify-between">
+      <div className="h-12 px-4 border-b border-[var(--border)] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <span className="w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold shrink-0">
             C
@@ -59,14 +68,26 @@ export function Sidebar({
             Console Center
           </span>
         </div>
-        <span
-          className={`px-1.5 py-0.5 rounded-[2px] font-mono text-xs ${
-            demoMode ? "tag-warning" : "tag-web"
-          }`}
-          title={demoMode ? "Running in DEMO_MODE" : "Live upstream APIs"}
-        >
-          {demoMode ? "DEMO" : "LIVE"}
-        </span>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <span
+            className={`px-1.5 py-0.5 rounded-[2px] font-mono text-xs ${
+              demoMode ? "tag-warning" : "tag-web"
+            }`}
+            title={demoMode ? "Running in DEMO_MODE" : "Live upstream APIs"}
+          >
+            {demoMode ? "DEMO" : "LIVE"}
+          </span>
+          {mobileOpen && onCloseMobile && (
+            <button
+              type="button"
+              onClick={onCloseMobile}
+              aria-label="ปิดเมนู"
+              className="lg:hidden w-8 h-8 rounded-[2px] surface-hover flex items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
+            >
+              ✕
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Navigation Groups */}
@@ -78,7 +99,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("home")}
+            onClick={() => handleSelect("home")}
             className={navItemClass("home")}
           >
             <span className="flex items-center gap-2">
@@ -99,7 +120,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("mindmap")}
+            onClick={() => handleSelect("mindmap")}
             className={navItemClass("mindmap")}
           >
             <span className="flex items-center gap-2">
@@ -122,7 +143,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("dashboard")}
+            onClick={() => handleSelect("dashboard")}
             className={navItemClass("dashboard")}
           >
             <span className="flex items-center gap-2">
@@ -144,7 +165,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("list")}
+            onClick={() => handleSelect("list")}
             className={navItemClass("list")}
           >
             <span className="flex items-center gap-2">
@@ -177,7 +198,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("vercel")}
+            onClick={() => handleSelect("vercel")}
             className={navItemClass("vercel")}
           >
             <span className="flex items-center gap-2">
@@ -197,7 +218,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("github")}
+            onClick={() => handleSelect("github")}
             className={navItemClass("github")}
           >
             <span className="flex items-center gap-2">
@@ -217,7 +238,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("neon")}
+            onClick={() => handleSelect("neon")}
             className={navItemClass("neon")}
           >
             <span className="flex items-center gap-2">
@@ -248,7 +269,7 @@ export function Sidebar({
 
           <button
             type="button"
-            onClick={() => onSelectTab("profile")}
+            onClick={() => handleSelect("profile")}
             className={navItemClass("profile")}
           >
             <span className="flex items-center gap-2">
@@ -275,7 +296,7 @@ export function Sidebar({
           {currentUser.role === "admin" && (
             <button
               type="button"
-              onClick={() => onSelectTab("admin")}
+              onClick={() => handleSelect("admin")}
               className={navItemClass("admin")}
             >
               <span className="flex items-center gap-2">
@@ -320,7 +341,7 @@ export function Sidebar({
                       href={`https://${p.domain}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center justify-between px-2 py-1 rounded-[2px] text-xs font-medium surface-paper-hover transition-colors"
+                      className="flex items-center justify-between px-2 py-1.5 lg:py-1 rounded-[2px] text-xs font-medium surface-paper-hover transition-colors"
                     >
                       <span className="truncate">{p.name}</span>
                       <span className="font-mono text-xs tabular-nums surface-paper-muted shrink-0">
@@ -350,7 +371,7 @@ export function Sidebar({
       </nav>
 
       {/* Platform API Health Footer */}
-      <div className="p-3 border-t border-[var(--border)] text-xs font-mono text-[var(--muted-foreground)] space-y-1.5">
+      <div className="p-3 border-t border-[var(--border)] text-xs font-mono text-[var(--muted-foreground)] space-y-1.5 safe-bottom">
         <div className="flex items-center justify-between">
           <span>APIs</span>
           <span className="flex items-center gap-2">
@@ -418,13 +439,39 @@ export function Sidebar({
           </div>
           <button
             type="button"
-            onClick={onLogout}
-            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0"
+            onClick={() => {
+              onCloseMobile?.();
+              onLogout();
+            }}
+            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0 py-1 px-1.5"
           >
             ออก
           </button>
         </div>
       </div>
-    </aside>
+    </>
+  );
+
+  return (
+    <>
+      {/* Persistent Sidebar on Desktop & iPad Landscape (lg: 1024px+) */}
+      <aside className="hidden lg:flex lg:flex-col w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] select-none sticky top-0 h-screen">
+        {sidebarBody}
+      </aside>
+
+      {/* Slide-over Sidebar Drawer on iPhone & iPad Portrait (< lg) */}
+      {mobileOpen && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) onCloseMobile?.();
+          }}
+          className="fixed inset-0 z-50 lg:hidden bg-black/60 flex justify-start"
+        >
+          <aside className="w-[280px] max-w-[85vw] h-full bg-[var(--sidebar)] border-r border-[var(--border)] flex flex-col select-none safe-top shadow-2xl">
+            {sidebarBody}
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

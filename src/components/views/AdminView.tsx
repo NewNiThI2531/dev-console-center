@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import type { UserProfileDTO, UserRole } from "@/types/console";
+import type { AuditLogDTO, UserProfileDTO, UserRole } from "@/types/console";
 import {
   createAdminUser,
   deleteAdminUser,
   fetchAdminUsers,
+  fetchAuditLogs,
   resetUserMfa,
   updateAdminUser,
 } from "@/lib/api-client";
@@ -17,7 +18,7 @@ interface AdminViewProps {
   onToast: (msg: string) => void;
 }
 
-type AdminSubTab = "users" | "admin-account";
+type AdminSubTab = "users" | "admin-account" | "audit";
 
 const ROLE_LABELS: Record<UserRole, { label: string; tag: string; desc: string }> = {
   admin: {
@@ -45,6 +46,8 @@ export function AdminView({
 }: AdminViewProps) {
   const [subTab, setSubTab] = useState<AdminSubTab>("users");
   const [users, setUsers] = useState<UserProfileDTO[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AuditLogDTO[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | UserRole>("all");
@@ -90,9 +93,27 @@ export function AdminView({
     }
   }, []);
 
+  const loadAudit = useCallback(async () => {
+    setAuditLoading(true);
+    try {
+      const res = await fetchAuditLogs(150);
+      setAuditLogs(res.logs);
+    } catch {
+      // ignore
+    } finally {
+      setAuditLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     loadUsers();
   }, [loadUsers]);
+
+  useEffect(() => {
+    if (subTab === "audit") {
+      loadAudit();
+    }
+  }, [subTab, loadAudit]);
 
   function openCreateModal() {
     setEditingUser(null);
@@ -250,18 +271,36 @@ export function AdminView({
           >
             ตั้งค่าผู้ดูแลระบบ (Admin)
           </button>
+          <button
+            type="button"
+            onClick={() => setSubTab("audit")}
+            className={`px-3 py-1.5 border-l border-[var(--border)] font-medium cursor-pointer ${
+              subTab === "audit"
+                ? "surface-paper font-semibold"
+                : "bg-[var(--card)] text-[var(--muted-foreground)] surface-hover"
+            }`}
+          >
+            ประวัติการใช้งาน (Audit)
+          </button>
         </div>
 
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => {
-              window.location.href = "/api/admin/users/export";
+              window.location.href =
+                subTab === "audit"
+                  ? "/api/admin/audit/export"
+                  : "/api/admin/users/export";
             }}
             className="h-8 px-3 rounded-[3px] border border-[var(--border)] bg-[var(--card)] surface-hover font-mono font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span className="text-[var(--success)]">↓</span>
-            <span>Export Excel (.xlsx)</span>
+            <span>
+              {subTab === "audit"
+                ? "Export Audit (.xlsx)"
+                : "Export Users (.xlsx)"}
+            </span>
           </button>
           <button
             type="button"
@@ -341,7 +380,99 @@ export function AdminView({
           </div>
 
           <div className="panel-frame rounded-[4px] overflow-hidden">
-            <div className="overflow-x-auto">
+            {/* Stacked User Cards for iPhone (< md) */}
+            <div className="md:hidden divide-y divide-[var(--border)]">
+              {loading ? (
+                <div className="py-8 text-center font-mono text-[var(--muted-foreground)]">
+                  กำลังโหลดรายชื่อผู้ใช้...
+                </div>
+              ) : filteredUsers.length === 0 ? (
+                <div className="py-8 text-center text-[var(--muted-foreground)]">
+                  ไม่พบผู้ใช้งาน
+                </div>
+              ) : (
+                filteredUsers.map((u) => {
+                  const roleMeta = ROLE_LABELS[u.role];
+                  return (
+                    <div key={`mob-u-${u.id}`} className="p-3.5 space-y-2">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold truncate">
+                              {u.display_name}
+                            </span>
+                            {u.id === currentUser.id && (
+                              <span className="px-1 py-0.5 rounded-[2px] tag-muted font-mono text-[10px]">
+                                YOU
+                              </span>
+                            )}
+                          </div>
+                          <div className="font-mono text-[var(--muted-foreground)] truncate">
+                            @{u.username}
+                            {u.email ? ` · ${u.email}` : ""}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-[2px] font-mono shrink-0 ${roleMeta.tag}`}
+                        >
+                          {roleMeta.label}
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+                        <span
+                          className={
+                            u.active
+                              ? "text-[var(--success)]"
+                              : "text-[var(--error)]"
+                          }
+                        >
+                          ● {u.active ? "Active" : "Disabled"}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-[2px] ${
+                            u.totp_enabled ? "tag-neon" : "tag-muted"
+                          }`}
+                        >
+                          {u.totp_enabled ? "MFA Active" : "Password Only"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 font-mono pt-0.5">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(u)}
+                          className="h-8 px-3 rounded-[2px] border border-[var(--border)] bg-[var(--background)] cursor-pointer"
+                        >
+                          แก้ไข
+                        </button>
+                        {u.totp_enabled && (
+                          <button
+                            type="button"
+                            onClick={() => handleResetMfa(u)}
+                            className="h-8 px-3 rounded-[2px] tag-warning cursor-pointer"
+                          >
+                            ลบ MFA
+                          </button>
+                        )}
+                        {u.id !== currentUser.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteUser(u)}
+                            className="h-8 px-3 rounded-[2px] tag-error cursor-pointer"
+                          >
+                            ลบ
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {/* Table for iPad & Desktop (md+) */}
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left border-collapse min-w-[760px]">
                 <thead>
                   <tr className="border-b border-[var(--border)] panel-header font-mono text-[var(--muted-foreground)]">
@@ -590,6 +721,95 @@ export function AdminView({
                 )}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* SUBTAB 3: Audit Logs */}
+      {subTab === "audit" && (
+        <div className="panel-frame rounded-[4px] overflow-hidden">
+          <div className="h-10 px-3.5 panel-header flex items-center justify-between">
+            <span className="font-semibold">
+              Security &amp; Operations Audit Trail ({auditLogs.length})
+            </span>
+            <button
+              type="button"
+              onClick={loadAudit}
+              className="px-2 py-0.5 rounded-[2px] border border-[var(--border)] bg-[var(--background)] surface-hover font-mono cursor-pointer"
+            >
+              รีเฟรช
+            </button>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse min-w-[760px] font-mono">
+              <thead>
+                <tr className="border-b border-[var(--border)] surface-subtle text-[var(--muted-foreground)]">
+                  <th className="py-2 px-3.5 font-normal">เวลา</th>
+                  <th className="py-2 px-3.5 font-normal">ผู้ใช้งาน</th>
+                  <th className="py-2 px-3.5 font-normal">Action</th>
+                  <th className="py-2 px-3.5 font-normal">Target</th>
+                  <th className="py-2 px-3.5 font-normal">ผลลัพธ์</th>
+                  <th className="py-2 px-3.5 font-normal">รายละเอียด</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {auditLoading ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="py-8 text-center text-[var(--muted-foreground)]"
+                    >
+                      กำลังโหลด Audit Logs...
+                    </td>
+                  </tr>
+                ) : auditLogs.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="py-8 text-center text-[var(--muted-foreground)]"
+                    >
+                      ยังไม่มีประวัติการใช้งาน
+                    </td>
+                  </tr>
+                ) : (
+                  auditLogs.map((log) => (
+                    <tr key={log.id} className="surface-hover">
+                      <td className="py-2 px-3.5 tabular-nums text-[var(--muted-foreground)] whitespace-nowrap">
+                        {new Date(log.created_at).toLocaleString("th-TH")}
+                      </td>
+                      <td className="py-2 px-3.5 whitespace-nowrap">
+                        <span className="text-[var(--foreground)]">
+                          @{log.actor_username}
+                        </span>{" "}
+                        <span className="text-[var(--muted-foreground)]">
+                          ({log.actor_role})
+                        </span>
+                      </td>
+                      <td className="py-2 px-3.5 whitespace-nowrap text-[var(--link)]">
+                        {log.action}
+                      </td>
+                      <td className="py-2 px-3.5 whitespace-nowrap">
+                        {log.target || "—"}
+                      </td>
+                      <td className="py-2 px-3.5 whitespace-nowrap">
+                        <span
+                          className={`px-1.5 py-0.5 rounded-[2px] ${
+                            log.status === "denied" || log.status === "error"
+                              ? "tag-error"
+                              : "tag-neon"
+                          }`}
+                        >
+                          {log.status}
+                        </span>
+                      </td>
+                      <td className="py-2 px-3.5 text-[var(--muted-foreground)] font-sans">
+                        {log.detail || "—"}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

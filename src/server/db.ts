@@ -3,6 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { Pool } from "pg";
 import type {
+  AuditLogDTO,
+  HealthPointDTO,
+  ProjectHealthSummaryDTO,
   ProjectLink,
   UpsertLinkRequest,
   UserProfileDTO,
@@ -68,6 +71,25 @@ export interface CreateUserInput {
   active?: boolean;
 }
 
+export interface AuditLogInput {
+  actor_username: string;
+  actor_role: string;
+  action: string;
+  target?: string;
+  status?: "success" | "denied" | "error";
+  detail?: string;
+  ip_address?: string;
+}
+
+export interface HealthSampleInput {
+  project_id: string;
+  domain: string;
+  http_code: number;
+  latency_ms: number;
+  ok: boolean;
+  checked_at?: string;
+}
+
 export interface ConsoleStore {
   driver: string;
 
@@ -99,6 +121,14 @@ export interface ConsoleStore {
   createUser(input: CreateUserInput): Promise<ConsoleUserRecord>;
   saveUser(record: ConsoleUserRecord): Promise<ConsoleUserRecord>;
   deleteUser(id: string): Promise<void>;
+
+  // Security & Operations Audit Trail
+  appendAuditLog(input: AuditLogInput): Promise<AuditLogDTO>;
+  listAuditLogs(limit?: number): Promise<AuditLogDTO[]>;
+
+  // Health & Uptime History
+  recordHealthSamples(samples: HealthSampleInput[]): Promise<void>;
+  getHealthSummaries(hours?: number): Promise<ProjectHealthSummaryDTO[]>;
 }
 
 function newId(prefix: string): string {
@@ -174,6 +204,29 @@ class PostgresStore implements ConsoleStore {
         updated_by TEXT NOT NULL DEFAULT '',
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id TEXT PRIMARY KEY,
+        actor_username TEXT NOT NULL,
+        actor_role TEXT NOT NULL DEFAULT 'system',
+        action TEXT NOT NULL,
+        target TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'success',
+        detail TEXT NOT NULL DEFAULT '',
+        ip_address TEXT NOT NULL DEFAULT '',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at DESC);
+      CREATE TABLE IF NOT EXISTS health_history (
+        id BIGSERIAL PRIMARY KEY,
+        project_id TEXT NOT NULL,
+        domain TEXT NOT NULL,
+        http_code INTEGER NOT NULL,
+        latency_ms INTEGER NOT NULL,
+        ok BOOLEAN NOT NULL,
+        checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_health_history_project_time
+        ON health_history (project_id, checked_at DESC);
     `);
   }
 
@@ -529,6 +582,111 @@ class PostgresStore implements ConsoleStore {
       updated_at: now,
     };
   }
+
+  async appendAuditLog(input: AuditLogInput): Promise<AuditLogDTO> {
+    await this.initialized;
+    const id = newId("aud");
+    const now = new Date().toISOString();
+    const status = input.status || "success";
+    await this.pool.query(
+      `
+      INSERT INTO audit_logs (id, actor_username, actor_role, action, target, status, detail, ip_address, created_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+      `,
+      [
+        id,
+        input.actor_username || "system",
+        input.actor_role || "system",
+        input.action,
+        input.target || "",
+        status,
+        input.detail || "",
+        input.ip_address || "",
+        now,
+      ]
+    );
+    return {
+      id,
+      actor_username: input.actor_username || "system",
+      actor_role: input.actor_role || "system",
+      action: input.action,
+      target: input.target || "",
+      status,
+      detail: input.detail || "",
+      ip_address: input.ip_address || "",
+      created_at: now,
+    };
+  }
+
+  async listAuditLogs(limit = 200): Promise<AuditLogDTO[]> {
+    await this.initialized;
+    const capped = Math.min(Math.max(limit, 1), 500);
+    const { rows } = await this.pool.query(
+      `SELECT id, actor_username, actor_role, action, target, status, detail, ip_address, created_at
+       FROM audit_logs
+       ORDER BY created_at DESC
+       LIMIT $1`,
+      [capped]
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      actor_username: r.actor_username,
+      actor_role: r.actor_role,
+      action: r.action,
+      target: r.target,
+      status:
+        r.status === "denied" || r.status === "error" ? r.status : "success",
+      detail: r.detail,
+      ip_address: r.ip_address,
+      created_at: new Date(r.created_at).toISOString(),
+    }));
+  }
+
+  async recordHealthSamples(samples: HealthSampleInput[]): Promise<void> {
+    if (!samples.length) return;
+    await this.initialized;
+    const now = new Date().toISOString();
+    for (const s of samples) {
+      await this.pool.query(
+        `INSERT INTO health_history (project_id, domain, http_code, latency_ms, ok, checked_at)
+         VALUES ($1,$2,$3,$4,$5,$6)`,
+        [
+          s.project_id,
+          s.domain,
+          s.http_code,
+          s.latency_ms,
+          s.ok,
+          s.checked_at || now,
+        ]
+      );
+    }
+    // Keep last 7 days only to keep free-tier storage lean
+    await this.pool.query(
+      `DELETE FROM health_history WHERE checked_at < NOW() - INTERVAL '7 days'`
+    );
+  }
+
+  async getHealthSummaries(hours = 24): Promise<ProjectHealthSummaryDTO[]> {
+    await this.initialized;
+    const h = Math.min(Math.max(hours, 1), 168);
+    const { rows } = await this.pool.query(
+      `SELECT project_id, domain, http_code, latency_ms, ok, checked_at
+       FROM health_history
+       WHERE checked_at >= NOW() - ($1::text || ' hours')::interval
+       ORDER BY checked_at ASC`,
+      [String(h)]
+    );
+    return summarizeHealthRows(
+      rows.map((r) => ({
+        project_id: String(r.project_id),
+        domain: String(r.domain),
+        http_code: Number(r.http_code) || 0,
+        latency_ms: Number(r.latency_ms) || 0,
+        ok: Boolean(r.ok),
+        checked_at: new Date(r.checked_at).toISOString(),
+      }))
+    );
+  }
 }
 
 // ---------- Local JSON / In-Memory Fallback Store ----------
@@ -545,11 +703,57 @@ interface LegacyAuthState {
   enrolled_at: string | null;
 }
 
+interface LocalHealthRow {
+  project_id: string;
+  domain: string;
+  http_code: number;
+  latency_ms: number;
+  ok: boolean;
+  checked_at: string;
+}
+
+function summarizeHealthRows(rows: LocalHealthRow[]): ProjectHealthSummaryDTO[] {
+  const byProject = new Map<string, LocalHealthRow[]>();
+  for (const r of rows) {
+    const arr = byProject.get(r.project_id) || [];
+    arr.push(r);
+    byProject.set(r.project_id, arr);
+  }
+
+  const out: ProjectHealthSummaryDTO[] = [];
+  for (const [projectId, list] of byProject.entries()) {
+    const total = list.length;
+    const okChecks = list.filter((x) => x.ok).length;
+    const avgLatency =
+      total > 0
+        ? Math.round(list.reduce((s, x) => s + x.latency_ms, 0) / total)
+        : 0;
+    const recent: HealthPointDTO[] = list.slice(-24).map((x) => ({
+      http_code: x.http_code,
+      latency_ms: x.latency_ms,
+      ok: x.ok,
+      checked_at: x.checked_at,
+    }));
+    out.push({
+      project_id: projectId,
+      domain: list[list.length - 1]?.domain || "",
+      total_checks: total,
+      ok_checks: okChecks,
+      uptime_pct: total > 0 ? Math.round((okChecks / total) * 1000) / 10 : 100,
+      avg_latency_ms: avgLatency,
+      recent,
+    });
+  }
+  return out;
+}
+
 interface LocalStateFile {
   links: Record<string, ProjectLink>;
   pins: Record<string, boolean>;
   users: Record<string, ConsoleUserRecord>;
   runtimeStates: Record<string, ProjectRuntimeRecord>;
+  auditLogs: AuditLogDTO[];
+  healthHistory: LocalHealthRow[];
   auth?: Record<string, LegacyAuthState>;
 }
 
@@ -561,6 +765,8 @@ class LocalFileStore implements ConsoleStore {
     pins: {},
     users: {},
     runtimeStates: {},
+    auditLogs: [],
+    healthHistory: [],
   };
 
   constructor(filePath: string) {
@@ -573,7 +779,14 @@ class LocalFileStore implements ConsoleStore {
   private load(): void {
     try {
       if (!fs.existsSync(this.filePath)) {
-        this.state = { links: {}, pins: {}, users: {}, runtimeStates: {} };
+        this.state = {
+          links: {},
+          pins: {},
+          users: {},
+          runtimeStates: {},
+          auditLogs: [],
+          healthHistory: [],
+        };
         return;
       }
       const raw = fs.readFileSync(this.filePath, "utf8");
@@ -583,10 +796,21 @@ class LocalFileStore implements ConsoleStore {
         pins: parsed.pins || {},
         users: parsed.users || {},
         runtimeStates: parsed.runtimeStates || {},
+        auditLogs: Array.isArray(parsed.auditLogs) ? parsed.auditLogs : [],
+        healthHistory: Array.isArray(parsed.healthHistory)
+          ? parsed.healthHistory
+          : [],
         auth: parsed.auth,
       };
     } catch {
-      this.state = { links: {}, pins: {}, users: {}, runtimeStates: {} };
+      this.state = {
+        links: {},
+        pins: {},
+        users: {},
+        runtimeStates: {},
+        auditLogs: [],
+        healthHistory: [],
+      };
     }
   }
 
@@ -823,18 +1047,75 @@ class LocalFileStore implements ConsoleStore {
     this.persist();
     return rec;
   }
+
+  async appendAuditLog(input: AuditLogInput): Promise<AuditLogDTO> {
+    this.load();
+    const rec: AuditLogDTO = {
+      id: newId("aud"),
+      actor_username: input.actor_username || "system",
+      actor_role: input.actor_role || "system",
+      action: input.action,
+      target: input.target || "",
+      status: input.status || "success",
+      detail: input.detail || "",
+      ip_address: input.ip_address || "",
+      created_at: new Date().toISOString(),
+    };
+    this.state.auditLogs.unshift(rec);
+    if (this.state.auditLogs.length > 500) {
+      this.state.auditLogs = this.state.auditLogs.slice(0, 500);
+    }
+    this.persist();
+    return rec;
+  }
+
+  async listAuditLogs(limit = 200): Promise<AuditLogDTO[]> {
+    this.load();
+    const capped = Math.min(Math.max(limit, 1), 500);
+    return this.state.auditLogs.slice(0, capped);
+  }
+
+  async recordHealthSamples(samples: HealthSampleInput[]): Promise<void> {
+    if (!samples.length) return;
+    this.load();
+    const now = new Date().toISOString();
+    for (const s of samples) {
+      this.state.healthHistory.push({
+        project_id: s.project_id,
+        domain: s.domain,
+        http_code: s.http_code,
+        latency_ms: s.latency_ms,
+        ok: s.ok,
+        checked_at: s.checked_at || now,
+      });
+    }
+    if (this.state.healthHistory.length > 1500) {
+      this.state.healthHistory = this.state.healthHistory.slice(-1500);
+    }
+    this.persist();
+  }
+
+  async getHealthSummaries(hours = 24): Promise<ProjectHealthSummaryDTO[]> {
+    this.load();
+    const cutoff = Date.now() - Math.min(Math.max(hours, 1), 168) * 3600_000;
+    const filtered = this.state.healthHistory.filter(
+      (r) => new Date(r.checked_at).getTime() >= cutoff
+    );
+    return summarizeHealthRows(filtered);
+  }
 }
 
 const globalForStore = globalThis as unknown as {
-  __devconsoleStoreV2?: ConsoleStore;
+  __devconsoleStoreV3?: ConsoleStore;
 };
 
 export function getStore(): ConsoleStore {
-  const cached = globalForStore.__devconsoleStoreV2;
+  const cached = globalForStore.__devconsoleStoreV3;
   if (
     cached &&
     typeof cached.getUserByUsername === "function" &&
-    typeof cached.listRuntimeStates === "function"
+    typeof cached.appendAuditLog === "function" &&
+    typeof cached.getHealthSummaries === "function"
   ) {
     return cached;
   }
@@ -842,6 +1123,6 @@ export function getStore(): ConsoleStore {
   const instance: ConsoleStore = cfg.databaseUrl
     ? new PostgresStore(cfg.databaseUrl)
     : new LocalFileStore(cfg.stateStoreFile);
-  globalForStore.__devconsoleStoreV2 = instance;
+  globalForStore.__devconsoleStoreV3 = instance;
   return instance;
 }

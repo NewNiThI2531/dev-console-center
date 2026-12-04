@@ -657,6 +657,21 @@ export async function getSnapshot(
   cache.deploymentsByProject = deploymentsByProject;
   cache.branchesByDb = branchesByDb;
 
+  // Record ping samples into health_history on fresh compute/sync
+  const healthSamples = projects
+    .filter((p) => Boolean(p.domain))
+    .map((p) => ({
+      project_id: p.id,
+      domain: p.domain,
+      http_code: p.http_code,
+      latency_ms: p.latency_ms,
+      ok: p.http_code >= 200 && p.http_code < 400 && p.runtime_state !== "stopped",
+      checked_at: nowIso,
+    }));
+  if (healthSamples.length > 0) {
+    void store.recordHealthSamples(healthSamples).catch(() => {});
+  }
+
   return snapshot;
 }
 

@@ -1,5 +1,7 @@
 import type {
+  AuditLogDTO,
   ProjectDetailResponse,
+  ProjectHealthSummaryDTO,
   ProjectLink,
   SnapshotResponse,
   UpsertLinkRequest,
@@ -231,6 +233,28 @@ export async function deleteAdminUser(
     method: "DELETE",
   });
   return parseResponse<{ ok: boolean; deleted: string }>(res);
+}
+
+export async function fetchAuditLogs(
+  limit = 150
+): Promise<{ logs: AuditLogDTO[] }> {
+  const res = await fetch(`/api/admin/audit?limit=${limit}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  return parseResponse<{ logs: AuditLogDTO[] }>(res);
+}
+
+export async function fetchHealthHistory(
+  hours = 24
+): Promise<{ hours: number; summaries: ProjectHealthSummaryDTO[] }> {
+  const res = await fetch(`/api/console/health-history?hours=${hours}`, {
+    method: "GET",
+    cache: "no-store",
+  });
+  return parseResponse<{ hours: number; summaries: ProjectHealthSummaryDTO[] }>(
+    res
+  );
 }
 
 export async function logoutSession(): Promise<void> {

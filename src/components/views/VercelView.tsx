@@ -20,7 +20,82 @@ export function VercelView({ items, onInspectProject }: VercelViewProps) {
 
   return (
     <div className="panel-frame rounded-[4px] overflow-hidden">
-      <div className="overflow-x-auto">
+      {/* Stacked Cards on iPhone (< md) */}
+      <div className="md:hidden divide-y divide-[var(--border)] text-xs">
+        {vcProjects.map((p) => {
+          const v = p.vercel!;
+          const st = p.status;
+          const borderLeft =
+            st === "error"
+              ? "3px solid var(--error)"
+              : st === "building"
+                ? "3px solid var(--warning)"
+                : "3px solid transparent";
+
+          return (
+            <div
+              key={`mob-vc-${p.id}`}
+              onClick={() => onInspectProject(p.id)}
+              style={{ borderLeft }}
+              className="p-3.5 space-y-2 surface-hover cursor-pointer"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold truncate">{v.project}</div>
+                  {p.domain && (
+                    <div className="font-mono text-[var(--link)] truncate">
+                      {p.domain}
+                    </div>
+                  )}
+                </div>
+                <span
+                  className={`px-1.5 py-0.5 rounded-[2px] font-mono shrink-0 ${
+                    st === "error"
+                      ? "tag-error"
+                      : st === "building"
+                        ? "tag-warning"
+                        : "tag-vercel"
+                  }`}
+                >
+                  {v.ready_state}
+                </span>
+              </div>
+              <div className="font-mono text-[11px] text-[var(--muted-foreground)]">
+                #{v.deployed_sha || v.latest_sha || "—"} · {v.build_sec}s ·{" "}
+                {v.region}
+                {p.has_drift && p.github && (
+                  <span className="text-[var(--warning)] ml-1.5">
+                    (behind @{p.github.head_sha})
+                  </span>
+                )}
+              </div>
+              <div className="flex items-center gap-1.5 font-mono pt-0.5">
+                <a
+                  href={v.logs_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="h-8 px-3 rounded-[2px] border border-[var(--border)] bg-[var(--background)] inline-flex items-center"
+                >
+                  Logs ↗
+                </a>
+                <a
+                  href={v.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={(e) => e.stopPropagation()}
+                  className="h-8 px-3 rounded-[2px] surface-paper font-semibold inline-flex items-center"
+                >
+                  Dashboard ↗
+                </a>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Table on iPad & Desktop (md+) */}
+      <div className="hidden md:block overflow-x-auto">
         <table className="w-full text-left border-collapse min-w-[700px] text-xs">
           <thead>
             <tr className="border-b border-[var(--border)] font-mono text-[var(--muted-foreground)] panel-header">

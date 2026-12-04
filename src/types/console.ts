@@ -250,6 +250,35 @@ export interface ProjectDetailResponse {
   neon_branches: NeonBranchDetail[];
 }
 
+export interface AuditLogDTO {
+  id: string;
+  actor_username: string;
+  actor_role: string;
+  action: string;
+  target: string;
+  status: "success" | "denied" | "error";
+  detail: string;
+  ip_address: string;
+  created_at: string;
+}
+
+export interface HealthPointDTO {
+  http_code: number;
+  latency_ms: number;
+  ok: boolean;
+  checked_at: string;
+}
+
+export interface ProjectHealthSummaryDTO {
+  project_id: string;
+  domain: string;
+  total_checks: number;
+  ok_checks: number;
+  uptime_pct: number;
+  avg_latency_ms: number;
+  recent: HealthPointDTO[];
+}
+
 export type ViewTab =
   | "home"
   | "mindmap"
