@@ -1,6 +1,7 @@
 "use client";
 
 import type { UserProfileDTO, ViewTab } from "@/types/console";
+import { BrandLogo } from "@/components/shell/BrandLogo";
 
 interface HeaderProps {
   activeTab: ViewTab;
@@ -78,9 +79,7 @@ export function Header({
             </svg>
           </button>
 
-          <span className="lg:hidden w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold shrink-0">
-            C
-          </span>
+          <BrandLogo className="lg:hidden" />
           <h1 className="text-sm font-semibold truncate">
             {VIEW_TITLES[activeTab]}
           </h1>

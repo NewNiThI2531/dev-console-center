@@ -27,6 +27,7 @@ import {
   getSyncIntervalMs,
 } from "@/lib/sync-schedule";
 import { Sidebar } from "@/components/shell/Sidebar";
+import { BrandLogo } from "@/components/shell/BrandLogo";
 import { Header } from "@/components/shell/Header";
 import { MobileBottomNav } from "@/components/shell/MobileBottomNav";
 import { TelemetryRibbon } from "@/components/shell/TelemetryRibbon";
@@ -486,9 +487,7 @@ export function DevConsoleApp({
       <div className="min-h-screen w-full flex bg-[var(--background)]">
         <aside className="hidden lg:flex w-[224px] shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex-col p-3.5 gap-3">
           <div className="flex items-center gap-2 py-1">
-            <span className="w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold">
-              C
-            </span>
+            <BrandLogo />
             <span className="font-mono text-xs font-semibold tracking-tight">
               Console Center
             </span>
@@ -509,9 +508,7 @@ export function DevConsoleApp({
         <div className="flex-1 flex flex-col min-w-0">
           <header className="h-12 border-b border-[var(--border)] bg-[var(--surface)] px-4 flex items-center justify-between gap-3 safe-x">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="lg:hidden w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold shrink-0">
-                C
-              </span>
+              <BrandLogo className="lg:hidden" />
               <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse shrink-0" />
               <span className="font-mono text-xs text-[var(--muted-foreground)] truncate">
                 กำลังซิงก์ข้อมูล GitHub · Vercel · Neon...

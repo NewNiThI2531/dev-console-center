@@ -9,6 +9,7 @@ import type {
   ViewTab,
 } from "@/types/console";
 import { SYNC_SCHEDULE_DESCRIPTION } from "@/lib/sync-schedule";
+import { BrandLogo } from "@/components/shell/BrandLogo";
 
 interface SidebarProps {
   activeTab: ViewTab;
@@ -131,9 +132,7 @@ export function Sidebar({
       {/* Workspace Header */}
       <div className="h-12 px-4 border-b border-[var(--border)] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold shrink-0">
-            C
-          </span>
+          <BrandLogo />
           <span className="font-mono text-xs font-semibold tracking-tight truncate">
             Console Center
           </span>

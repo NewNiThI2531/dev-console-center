@@ -1,12 +1,12 @@
+import { BrandLogo } from "@/components/shell/BrandLogo";
+
 export default function Loading() {
   return (
     <div className="min-h-screen w-full flex bg-[var(--background)]">
       {/* Desktop Sidebar Skeleton */}
       <aside className="hidden lg:flex w-[224px] shrink-0 border-r border-[var(--border)] bg-[var(--surface)] flex-col p-3.5 gap-3">
         <div className="flex items-center gap-2 py-1">
-          <span className="w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold">
-            C
-          </span>
+          <BrandLogo />
           <span className="font-mono text-xs font-semibold tracking-tight">
             Console Center
           </span>

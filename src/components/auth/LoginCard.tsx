@@ -3,6 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import type { UserRole } from "@/types/console";
+import { BrandLogo } from "@/components/shell/BrandLogo";
 
 interface LoginCardProps {
   configured: boolean;
@@ -292,9 +293,7 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
         {/* Header */}
         <div className="px-4 py-3 panel-header flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <span className="w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold">
-              C
-            </span>
+            <BrandLogo />
             <span className="font-mono text-xs font-semibold tracking-tight">
               Console Center
             </span>
