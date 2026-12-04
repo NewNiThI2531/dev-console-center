@@ -1,0 +1,430 @@
+"use client";
+
+import type {
+  Project,
+  ProviderHealthMap,
+  ProviderState,
+  UserProfileDTO,
+  ViewTab,
+} from "@/types/console";
+
+interface SidebarProps {
+  activeTab: ViewTab;
+  onSelectTab: (tab: ViewTab) => void;
+  projects: Project[];
+  githubCount: number;
+  neonCount: number;
+  providerHealth: ProviderHealthMap;
+  demoMode: boolean;
+  syncTimeLabel: string;
+  currentUser: UserProfileDTO;
+  onLogout: () => void;
+}
+
+function providerDotClass(state: ProviderState, okColor: string): string {
+  if (state === "degraded") return "bg-[var(--error)]";
+  if (state === "unconfigured") return "bg-[var(--muted-foreground)] opacity-45";
+  return okColor;
+}
+
+export function Sidebar({
+  activeTab,
+  onSelectTab,
+  projects,
+  githubCount,
+  neonCount,
+  providerHealth,
+  demoMode,
+  syncTimeLabel,
+  currentUser,
+  onLogout,
+}: SidebarProps) {
+  const actorLogin = currentUser.username;
+  const pinnedProjects = projects.filter((p) => p.pinned);
+
+  const navItemClass = (tab: ViewTab) =>
+    activeTab === tab
+      ? "w-full flex items-center justify-between px-2.5 py-1.5 rounded-[3px] text-xs font-semibold text-left cursor-pointer surface-active text-[var(--foreground)] border-l-2 border-[var(--link)] transition-colors"
+      : "w-full flex items-center justify-between px-2.5 py-1.5 rounded-[3px] text-xs font-medium text-left cursor-pointer text-[var(--muted-foreground)] hover:text-[var(--foreground)] surface-hover border-l-2 border-transparent transition-colors";
+
+  return (
+    <aside className="hidden md:flex md:flex-col w-60 shrink-0 bg-[var(--sidebar)] border-r border-[var(--border)] select-none">
+      {/* Workspace Header */}
+      <div className="h-12 px-4 border-b border-[var(--border)] flex items-center justify-between">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="w-5 h-5 rounded-[2px] surface-paper flex items-center justify-center font-mono text-xs font-bold shrink-0">
+            C
+          </span>
+          <span className="font-mono text-xs font-semibold tracking-tight truncate">
+            Console Center
+          </span>
+        </div>
+        <span
+          className={`px-1.5 py-0.5 rounded-[2px] font-mono text-xs ${
+            demoMode ? "tag-warning" : "tag-web"
+          }`}
+          title={demoMode ? "Running in DEMO_MODE" : "Live upstream APIs"}
+        >
+          {demoMode ? "DEMO" : "LIVE"}
+        </span>
+      </div>
+
+      {/* Navigation Groups */}
+      <nav className="flex-1 p-2.5 space-y-4 overflow-y-auto">
+        <div className="space-y-0.5">
+          <div className="px-2.5 py-1 text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+            มุมมอง
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("home")}
+            className={navItemClass("home")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <rect x="3" y="3" width="18" height="7" />
+                <rect x="3" y="14" width="18" height="7" />
+              </svg>
+              <span>ภาพรวม</span>
+            </span>
+            <span className="text-xs font-mono opacity-75">Map+List</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("mindmap")}
+            className={navItemClass("mindmap")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <rect x="2" y="9" width="5" height="6" />
+                <rect x="17" y="3" width="5" height="5" />
+                <rect x="17" y="10" width="5" height="5" />
+                <rect x="17" y="17" width="5" height="5" />
+                <path d="M7 12h5V5.5h5M12 12h5M12 12v7.5h5" />
+              </svg>
+              <span>Mind Map</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("dashboard")}
+            className={navItemClass("dashboard")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M3 3v18h18" />
+                <rect x="7" y="10" width="3" height="7" />
+                <rect x="12" y="6" width="3" height="11" />
+                <rect x="17" y="13" width="3" height="4" />
+              </svg>
+              <span>Dashboard</span>
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("list")}
+            className={navItemClass("list")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <line x1="8" y1="6" x2="21" y2="6" />
+                <line x1="8" y1="12" x2="21" y2="12" />
+                <line x1="8" y1="18" x2="21" y2="18" />
+                <rect x="3" y="5" width="2" height="2" />
+                <rect x="3" y="11" width="2" height="2" />
+                <rect x="3" y="17" width="2" height="2" />
+              </svg>
+              <span>รายการโปรเจกต์</span>
+            </span>
+            <span className="text-xs font-mono tabular-nums opacity-75">
+              {projects.length}
+            </span>
+          </button>
+        </div>
+
+        <div className="border-t border-[var(--border)] pt-3 space-y-0.5">
+          <div className="px-2.5 py-1 text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+            แพลตฟอร์ม
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("vercel")}
+            className={navItemClass("vercel")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0 text-[var(--foreground)]"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <path d="M12 4L21 19H3L12 4z" />
+              </svg>
+              <span>Vercel</span>
+            </span>
+            <span className="text-xs font-mono tabular-nums opacity-75">
+              {projects.filter((p) => p.vercel).length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("github")}
+            className={navItemClass("github")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0 text-[var(--chart-4)]"
+                viewBox="0 0 24 24"
+                fill="currentColor"
+              >
+                <path d="M12 2C6.48 2 2 6.58 2 12.26c0 4.53 2.87 8.37 6.84 9.73.5.09.68-.22.68-.49 0-.24-.01-.88-.01-1.72-2.78.62-3.37-1.37-3.37-1.37-.45-1.18-1.11-1.5-1.11-1.5-.91-.64.07-.63.07-.63 1 .07 1.53 1.06 1.53 1.06.89 1.56 2.34 1.11 2.91.85.09-.66.35-1.11.63-1.37-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.39-2.04 1.03-2.76-.1-.26-.45-1.3.1-2.71 0 0 .84-.27 2.75 1.05a9.3 9.3 0 0 1 5 0c1.91-1.32 2.75-1.05 2.75-1.05.55 1.41.2 2.45.1 2.71.64.72 1.03 1.64 1.03 2.76 0 3.95-2.34 4.82-4.57 5.07.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .27.18.59.69.49A10.26 10.26 0 0 0 22 12.26C22 6.58 17.52 2 12 2z" />
+              </svg>
+              <span>GitHub</span>
+            </span>
+            <span className="text-xs font-mono tabular-nums opacity-75">
+              {githubCount}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("neon")}
+            className={navItemClass("neon")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0 text-[var(--success)]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <ellipse cx="12" cy="5" rx="8" ry="3" />
+                <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+                <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+              </svg>
+              <span>Neon DB</span>
+            </span>
+            <span className="text-xs font-mono tabular-nums opacity-75">
+              {neonCount}
+            </span>
+          </button>
+        </div>
+
+        {/* Account & Admin Management */}
+        <div className="border-t border-[var(--border)] pt-3 space-y-0.5">
+          <div className="px-2.5 py-1 text-xs font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
+            จัดการระบบ
+          </div>
+
+          <button
+            type="button"
+            onClick={() => onSelectTab("profile")}
+            className={navItemClass("profile")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0 text-[var(--link)]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+              </svg>
+              <span>โปรไฟล์ / MFA</span>
+            </span>
+            <span
+              className={`text-[10px] font-mono px-1 rounded-[2px] ${
+                currentUser.totp_enabled ? "tag-neon" : "tag-muted"
+              }`}
+            >
+              {currentUser.totp_enabled ? "MFA" : "PW"}
+            </span>
+          </button>
+
+          {currentUser.role === "admin" && (
+            <button
+              type="button"
+              onClick={() => onSelectTab("admin")}
+              className={navItemClass("admin")}
+            >
+              <span className="flex items-center gap-2">
+                <svg
+                  className="w-3.5 h-3.5 shrink-0 text-[var(--warning)]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                >
+                  <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+                </svg>
+                <span>Admin &amp; Users</span>
+              </span>
+              <span className="text-[10px] font-mono px-1 rounded-[2px] tag-error">
+                ADM
+              </span>
+            </button>
+          )}
+        </div>
+
+        {/* Crisp Light-Paper Pinned Quick-Launch Card */}
+        <div className="pt-2">
+          <div className="surface-paper rounded-[3px] p-2.5 space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono font-semibold uppercase tracking-wider">
+                ★ ปักหมุดด่วน
+              </span>
+              <span className="text-xs font-mono surface-paper-muted">
+                1-click
+              </span>
+            </div>
+            <div className="space-y-0.5">
+              {pinnedProjects.length > 0 ? (
+                pinnedProjects.map((p) =>
+                  p.domain ? (
+                    <a
+                      key={p.id}
+                      href={`https://${p.domain}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center justify-between px-2 py-1 rounded-[2px] text-xs font-medium surface-paper-hover transition-colors"
+                    >
+                      <span className="truncate">{p.name}</span>
+                      <span className="font-mono text-xs tabular-nums surface-paper-muted shrink-0">
+                        {p.latency_ms > 0 ? `${p.latency_ms}ms` : "live"} ↗
+                      </span>
+                    </a>
+                  ) : (
+                    <div
+                      key={p.id}
+                      className="flex items-center justify-between px-2 py-1 rounded-[2px] text-xs font-medium"
+                    >
+                      <span className="truncate">{p.name}</span>
+                      <span className="font-mono text-xs surface-paper-muted shrink-0">
+                        no domain
+                      </span>
+                    </div>
+                  )
+                )
+              ) : (
+                <div className="px-2 py-1 text-xs surface-paper-muted">
+                  กด ★ เพื่อปักหมุด
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </nav>
+
+      {/* Platform API Health Footer */}
+      <div className="p-3 border-t border-[var(--border)] text-xs font-mono text-[var(--muted-foreground)] space-y-1.5">
+        <div className="flex items-center justify-between">
+          <span>APIs</span>
+          <span className="flex items-center gap-2">
+            <span
+              className="inline-flex items-center gap-1"
+              title={`GitHub: ${providerHealth.github.status}${providerHealth.github.message ? ` (${providerHealth.github.message})` : ""}`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-[1px] ${providerDotClass(
+                  providerHealth.github.status,
+                  "bg-[var(--chart-4)]"
+                )}`}
+              />
+              GH
+            </span>
+            <span
+              className="inline-flex items-center gap-1"
+              title={`Vercel: ${providerHealth.vercel.status}${providerHealth.vercel.message ? ` (${providerHealth.vercel.message})` : ""}`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-[1px] ${providerDotClass(
+                  providerHealth.vercel.status,
+                  "bg-[var(--foreground)]"
+                )}`}
+              />
+              VC
+            </span>
+            <span
+              className="inline-flex items-center gap-1"
+              title={`Neon: ${providerHealth.neon.status}${providerHealth.neon.message ? ` (${providerHealth.neon.message})` : ""}`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-[1px] ${providerDotClass(
+                  providerHealth.neon.status,
+                  "bg-[var(--success)]"
+                )}`}
+              />
+              DB
+            </span>
+          </span>
+        </div>
+        <div className="flex items-center justify-between">
+          <span>Sync</span>
+          <span
+            suppressHydrationWarning
+            className="text-[var(--foreground)] tabular-nums"
+          >
+            {syncTimeLabel}
+          </span>
+        </div>
+        <div className="pt-1 border-t border-[var(--border)] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <span className="truncate opacity-85">{actorLogin}</span>
+            <span
+              className={`px-1 rounded-[2px] text-[10px] shrink-0 ${
+                currentUser.role === "admin"
+                  ? "tag-error"
+                  : currentUser.role === "operator"
+                    ? "tag-warning"
+                    : "tag-web"
+              }`}
+            >
+              {currentUser.role.toUpperCase()}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onLogout}
+            className="text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer shrink-0"
+          >
+            ออก
+          </button>
+        </div>
+      </div>
+    </aside>
+  );
+}

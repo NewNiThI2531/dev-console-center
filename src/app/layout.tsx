@@ -1,0 +1,47 @@
+import type { Metadata } from "next";
+import { IBM_Plex_Sans_Thai, Inter, JetBrains_Mono } from "next/font/google";
+import "./globals.css";
+
+const ibmPlexSansThai = IBM_Plex_Sans_Thai({
+  subsets: ["thai", "latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-ibm-thai",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-jetbrains-mono",
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Console Center",
+  description:
+    "DevOps console monitoring live sites, GitHub repos, Vercel deployments, and Neon PostgreSQL clusters.",
+};
+
+export default function RootLayout({
+  children,
+}: Readonly<{
+  children: React.ReactNode;
+}>) {
+  return (
+    <html
+      lang="th"
+      className={`${ibmPlexSansThai.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="workspace-ambient text-[var(--foreground)] antialiased min-h-screen">
+        {children}
+      </body>
+    </html>
+  );
+}
