@@ -2,6 +2,7 @@
 
 import type { UserProfileDTO, ViewTab } from "@/types/console";
 import { BrandLogo } from "@/components/shell/BrandLogo";
+import { GlassStackLoader } from "@/components/ui/GlassStackLoader";
 
 interface HeaderProps {
   activeTab: ViewTab;
@@ -97,19 +98,21 @@ export function Header({
             disabled={syncing}
             className="h-8 sm:h-7 px-2.5 rounded-[3px] text-xs font-medium bg-[var(--card)] border border-[var(--border)] surface-hover inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-70"
           >
-            <svg
-              className={`w-3.5 h-3.5 text-[var(--link)] ${
-                syncing ? "animate-spin-fast" : ""
-              }`}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-            >
-              <polyline points="23 4 23 10 17 10" />
-              <polyline points="1 20 1 14 7 14" />
-              <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-            </svg>
+            {syncing ? (
+              <GlassStackLoader size={18} withFrame={false} />
+            ) : (
+              <svg
+                className="w-3.5 h-3.5 text-[var(--link)]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <polyline points="23 4 23 10 17 10" />
+                <polyline points="1 20 1 14 7 14" />
+                <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+              </svg>
+            )}
             <span className="hidden xs:inline sm:inline">Sync</span>
           </button>
 
