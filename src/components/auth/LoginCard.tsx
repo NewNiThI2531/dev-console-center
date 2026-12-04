@@ -583,9 +583,9 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
               <div className="space-y-1">
                 <label
                   htmlFor="setup-code"
-                  className="block font-mono text-[var(--muted-foreground)]"
+                  className="block font-mono text-[11px] uppercase tracking-wider text-[var(--muted-foreground)]"
                 >
-                  รหัสยืนยัน 6 หลักจากแอป
+                  Authenticator Code
                 </label>
                 <input
                   id="setup-code"
@@ -695,9 +695,9 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
               <div className="space-y-1">
                 <label
                   htmlFor="totp-input"
-                  className="block font-mono text-[var(--muted-foreground)]"
+                  className="block font-mono text-[11px] uppercase tracking-wider text-[var(--muted-foreground)]"
                 >
-                  {useRecovery ? "Recovery Code" : "รหัส 6 หลักจาก Authenticator"}
+                  {useRecovery ? "Recovery Code" : "Authenticator Code"}
                 </label>
                 <input
                   id="totp-input"
@@ -748,7 +748,7 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
                   className="font-mono text-[var(--muted-foreground)] hover:text-[var(--foreground)] cursor-pointer"
                 >
                   {useRecovery
-                    ? "← กลับไปใช้รหัส 6 หลักจาก Authenticator"
+                    ? "← กลับไปใช้ Authenticator Code"
                     : "มือถือหาย? ใช้ Recovery Code"}
                 </button>
               </div>
