@@ -66,6 +66,38 @@ export interface NeonFetchResult {
   tokenExpiresAt: string | null;
 }
 
+interface ApiNeonOrganizationsResp {
+  organizations?: Array<{
+    id: string;
+    name?: string;
+  }>;
+}
+
+const cachedOrgIds = new Map<string, string[]>();
+
+async function fetchNeonOrgIds(
+  base: string,
+  apiKey: string,
+  timeoutMs: number
+): Promise<string[]> {
+  const envOrgId = process.env.NEON_ORG_ID?.trim();
+  if (envOrgId) return [envOrgId];
+
+  const cached = cachedOrgIds.get(apiKey);
+  if (cached && cached.length > 0) return cached;
+
+  const orgResp = await fetchJson<ApiNeonOrganizationsResp>(
+    `${base}/users/me/organizations`,
+    apiKey,
+    timeoutMs
+  );
+  const ids = (orgResp.organizations || []).map((o) => o.id).filter(Boolean);
+  if (ids.length > 0) {
+    cachedOrgIds.set(apiKey, ids);
+  }
+  return ids;
+}
+
 export async function fetchNeonProjects(
   apiKey: string,
   timeoutMs = 8000,
@@ -74,13 +106,57 @@ export async function fetchNeonProjects(
   if (!apiKey) throw new Error("NEON_API_KEY not configured");
 
   const base = baseUrl.replace(/\/$/, "");
-  const resp = await fetchJson<{ projects: ApiNeonProject[] }>(
-    `${base}/projects?limit=50`,
-    apiKey,
-    timeoutMs
-  );
+  let projects: ApiNeonProject[] = [];
 
-  const projects = resp.projects || [];
+  const envOrgId = process.env.NEON_ORG_ID?.trim();
+  if (envOrgId) {
+    const resp = await fetchJson<{ projects: ApiNeonProject[] }>(
+      `${base}/projects?limit=50&org_id=${encodeURIComponent(envOrgId)}`,
+      apiKey,
+      timeoutMs
+    );
+    projects = resp.projects || [];
+  } else {
+    const cached = cachedOrgIds.get(apiKey);
+    if (cached && cached.length > 0) {
+      const lists = await Promise.all(
+        cached.map((orgId) =>
+          fetchJson<{ projects: ApiNeonProject[] }>(
+            `${base}/projects?limit=50&org_id=${encodeURIComponent(orgId)}`,
+            apiKey,
+            timeoutMs
+          )
+        )
+      );
+      projects = lists.flatMap((r) => r.projects || []);
+    } else {
+      try {
+        const resp = await fetchJson<{ projects: ApiNeonProject[] }>(
+          `${base}/projects?limit=50`,
+          apiKey,
+          timeoutMs
+        );
+        projects = resp.projects || [];
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : "";
+        if (!msg.includes("400")) throw err;
+
+        const orgIds = await fetchNeonOrgIds(base, apiKey, timeoutMs);
+        if (orgIds.length === 0) throw err;
+
+        const lists = await Promise.all(
+          orgIds.map((orgId) =>
+            fetchJson<{ projects: ApiNeonProject[] }>(
+              `${base}/projects?limit=50&org_id=${encodeURIComponent(orgId)}`,
+              apiKey,
+              timeoutMs
+            )
+          )
+        );
+        projects = lists.flatMap((r) => r.projects || []);
+      }
+    }
+  }
   const results = new Array<NeonInfo>(projects.length);
   let cursor = 0;
 
