@@ -8,7 +8,8 @@ import { getStore, type ConsoleUserRecord } from "@/server/db";
 export const SESSION_COOKIE_NAME = "devconsole_session";
 export const MFA_SETUP_COOKIE_NAME = "devconsole_mfa_setup";
 
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
+export const SESSION_IDLE_SECONDS = 60 * 20; // 20 minutes inactivity timeout
+const SESSION_TTL_SECONDS = SESSION_IDLE_SECONDS;
 const MFA_SETUP_TTL_SECONDS = 60 * 15; // 15 minutes
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCKOUT_MINUTES = 15;

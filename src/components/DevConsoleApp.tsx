@@ -114,6 +114,111 @@ export function DevConsoleApp({
   const autoSyncingRef = useRef(false);
   const hasSnapshot = snapshot !== null;
 
+  // 20-minute inactivity auto-logout & sliding session heartbeat
+  useEffect(() => {
+    const IDLE_TIMEOUT_MS = 20 * 60 * 1000;
+    const HEARTBEAT_INTERVAL_MS = 3 * 60 * 1000;
+    const ACTIVITY_KEY = "devconsole_last_activity_ms";
+
+    let lastActivityMs = Date.now();
+    let lastHeartbeatMs = Date.now();
+    let loggingOut = false;
+
+    try {
+      localStorage.setItem(ACTIVITY_KEY, String(lastActivityMs));
+    } catch {
+      // Ignore storage quota errors
+    }
+
+    const performIdleLogout = async () => {
+      if (loggingOut) return;
+      loggingOut = true;
+      try {
+        await logoutSession();
+      } catch {
+        // Proceed to login even if network request fails
+      }
+      window.location.replace("/login?reason=idle");
+    };
+
+    const sendHeartbeatIfNeeded = (now: number) => {
+      if (loggingOut || now - lastHeartbeatMs < HEARTBEAT_INTERVAL_MS) return;
+      lastHeartbeatMs = now;
+      void fetch("/api/auth/heartbeat", { method: "POST" })
+        .then((res) => {
+          if (res.status === 401) {
+            void performIdleLogout();
+          }
+        })
+        .catch(() => {});
+    };
+
+    let lastTouchThrottle = 0;
+    const recordActivity = () => {
+      if (loggingOut) return;
+      const now = Date.now();
+      if (now - lastTouchThrottle < 1000) return;
+      lastTouchThrottle = now;
+
+      if (now - lastActivityMs >= IDLE_TIMEOUT_MS) {
+        void performIdleLogout();
+        return;
+      }
+
+      lastActivityMs = now;
+      try {
+        localStorage.setItem(ACTIVITY_KEY, String(now));
+      } catch {
+        // Ignore
+      }
+      sendHeartbeatIfNeeded(now);
+    };
+
+    const checkIdle = () => {
+      if (loggingOut) return;
+      const now = Date.now();
+      let sharedLast = lastActivityMs;
+      try {
+        const stored = Number(localStorage.getItem(ACTIVITY_KEY) || "0");
+        if (stored > sharedLast) sharedLast = stored;
+      } catch {
+        // Ignore
+      }
+      if (now - sharedLast >= IDLE_TIMEOUT_MS) {
+        void performIdleLogout();
+      }
+    };
+
+    const onVisibilityOrFocus = () => {
+      if (!document.hidden) checkIdle();
+    };
+
+    const activityEvents: Array<keyof WindowEventMap> = [
+      "mousemove",
+      "mousedown",
+      "keydown",
+      "touchstart",
+      "scroll",
+      "pointerdown",
+    ];
+    for (const ev of activityEvents) {
+      window.addEventListener(ev, recordActivity, { passive: true });
+    }
+    window.addEventListener("focus", onVisibilityOrFocus);
+    document.addEventListener("visibilitychange", onVisibilityOrFocus);
+
+    const intervalId = setInterval(checkIdle, 15_000);
+
+    return () => {
+      clearInterval(intervalId);
+      for (const ev of activityEvents) {
+        window.removeEventListener(ev, recordActivity);
+      }
+      window.removeEventListener("focus", onVisibilityOrFocus);
+      document.removeEventListener("visibilitychange", onVisibilityOrFocus);
+    };
+  }, []);
+
   const canOperate =
     currentUser.role === "admin" || currentUser.role === "operator";
   const isAdmin = currentUser.role === "admin";

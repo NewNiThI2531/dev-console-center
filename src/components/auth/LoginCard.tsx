@@ -8,6 +8,7 @@ import { BrandLogo } from "@/components/shell/BrandLogo";
 interface LoginCardProps {
   configured: boolean;
   mfaEnabled: boolean;
+  idleExpired?: boolean;
 }
 
 type Stage =
@@ -26,7 +27,11 @@ interface SetupQrPayload {
   qrDataUrl: string;
 }
 
-export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
+export function LoginCard({
+  configured,
+  mfaEnabled,
+  idleExpired = false,
+}: LoginCardProps) {
   const router = useRouter();
 
   const [stage, setStage] = useState<Stage>(
@@ -304,6 +309,12 @@ export function LoginCard({ configured, mfaEnabled }: LoginCardProps) {
         </div>
 
         <div className="p-6 space-y-4 text-xs">
+          {idleExpired && !error && (
+            <div className="border border-[var(--warning)]/40 bg-[var(--warning)]/10 rounded-[3px] px-3 py-2 text-[var(--warning)] font-mono">
+              ออกจากระบบอัตโนมัติเนื่องจากไม่มีการใช้งานเกิน 20 นาที
+            </div>
+          )}
+
           {error && (
             <div className="alert-strip rounded-[3px] px-3 py-2 text-[var(--error)] font-mono">
               {error}
