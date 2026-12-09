@@ -251,7 +251,9 @@ export function ListView({
               <th className="py-2 px-3 font-normal">
                 {renderSortHeader("updated", "อัปเดต")}
               </th>
-              <th className="py-2 px-3 font-normal text-right">ลิงก์</th>
+              <th className="py-2 px-3 font-normal text-right">
+                <span className="inline-block w-[176px] text-center">ลิงก์</span>
+              </th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--border)] text-xs">
@@ -417,66 +419,94 @@ export function ListView({
                   </td>
 
                   <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                    <div className="inline-flex items-center gap-1">
-                      {p.domain && (
-                        <a
-                          href={`https://${p.domain}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="px-2 py-1 rounded-[2px] border border-[var(--border)] bg-[var(--background)] group-hover:bg-[var(--foreground)] group-hover:text-[var(--background)] group-hover:border-[var(--foreground)] font-medium transition-colors"
-                        >
-                          Open ↗
-                        </a>
-                      )}
-                      {p.vercel &&
-                        (p.status !== "ready" ? (
+                    <div className="inline-grid grid-cols-[66px_42px_28px_28px] items-center gap-1 text-center">
+                      <div className="flex justify-center">
+                        {p.domain ? (
                           <a
-                            href={p.vercel.logs_url}
+                            href={`https://${p.domain}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className={`px-2 py-1 rounded-[2px] font-mono ${
-                              p.status === "error"
-                                ? "tag-error"
-                                : "tag-warning"
-                            }`}
+                            className="w-full py-1 rounded-[2px] border border-[var(--border)] bg-[var(--background)] group-hover:bg-[var(--foreground)] group-hover:text-[var(--background)] group-hover:border-[var(--foreground)] font-medium transition-colors text-center"
                           >
-                            Logs ↗
+                            Open ↗
                           </a>
                         ) : (
+                          <span className="text-[var(--muted-foreground)] opacity-35 font-mono">
+                            —
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex justify-center">
+                        {p.vercel ? (
+                          p.status !== "ready" ? (
+                            <a
+                              href={p.vercel.logs_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className={`w-full py-1 rounded-[2px] font-mono text-[11px] text-center ${
+                                p.status === "error"
+                                  ? "tag-error"
+                                  : "tag-warning"
+                              }`}
+                            >
+                              Logs
+                            </a>
+                          ) : (
+                            <a
+                              href={p.vercel.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={(e) => e.stopPropagation()}
+                              className="w-full py-1 rounded-[2px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-mono text-center"
+                            >
+                              VC
+                            </a>
+                          )
+                        ) : (
+                          <span className="text-[var(--muted-foreground)] opacity-30 font-mono">
+                            —
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex justify-center">
+                        {p.github ? (
                           <a
-                            href={p.vercel.url}
+                            href={p.github.url}
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={(e) => e.stopPropagation()}
-                            className="px-1.5 py-1 rounded-[2px] text-[var(--muted-foreground)] hover:text-[var(--foreground)] font-mono"
+                            className="w-full py-1 rounded-[2px] text-[var(--chart-4)] hover:underline font-mono text-center"
                           >
-                            VC
+                            GH
                           </a>
-                        ))}
-                      {p.github && (
-                        <a
-                          href={p.github.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="px-1.5 py-1 rounded-[2px] text-[var(--chart-4)] hover:underline font-mono"
-                        >
-                          GH
-                        </a>
-                      )}
-                      {p.neon && (
-                        <a
-                          href={p.neon.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          onClick={(e) => e.stopPropagation()}
-                          className="px-1.5 py-1 rounded-[2px] text-[var(--success)] hover:underline font-mono"
-                        >
-                          DB
-                        </a>
-                      )}
+                        ) : (
+                          <span className="text-[var(--muted-foreground)] opacity-30 font-mono">
+                            —
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex justify-center">
+                        {p.neon ? (
+                          <a
+                            href={p.neon.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            onClick={(e) => e.stopPropagation()}
+                            className="w-full py-1 rounded-[2px] text-[var(--success)] hover:underline font-mono text-center"
+                          >
+                            DB
+                          </a>
+                        ) : (
+                          <span className="text-[var(--muted-foreground)] opacity-30 font-mono">
+                            —
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </td>
                 </tr>

@@ -160,7 +160,7 @@ export function Sidebar({
       </div>
 
       {/* Navigation Groups */}
-      <nav className="flex-1 p-2.5 space-y-4 overflow-y-auto">
+      <nav className="flex-1 p-2.5 space-y-3 overflow-y-auto no-scrollbar">
         <div className="space-y-0.5">
           <div className="px-2.5 py-1 text-[11px] font-mono uppercase tracking-wider text-[var(--muted-foreground)]">
             Views

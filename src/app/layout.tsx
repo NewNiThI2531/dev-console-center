@@ -53,9 +53,13 @@ export default function RootLayout({
   return (
     <html
       lang="th"
+      suppressHydrationWarning
       className={`${ibmPlexSansThai.variable} ${inter.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="workspace-ambient text-[var(--foreground)] antialiased min-h-screen">
+      <body
+        suppressHydrationWarning
+        className="workspace-ambient text-[var(--foreground)] antialiased min-h-screen"
+      >
         {children}
       </body>
     </html>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type {
   EventItem,
   Project,
@@ -9,6 +9,10 @@ import type {
   ViewTab,
 } from "@/types/console";
 import { fetchHealthHistory } from "@/lib/api-client";
+import {
+  PerformanceLineChart,
+  type PerformancePoint,
+} from "@/components/charts/PerformanceLineChart";
 
 interface DashboardViewProps {
   projects: Project[];
@@ -28,10 +32,13 @@ export function DashboardView({
   const [healthHistory, setHealthHistory] = useState<ProjectHealthSummaryDTO[]>(
     []
   );
+  const [historyHours, setHistoryHours] = useState<6 | 24 | 168>(24);
+  const [selectedChartProjectId, setSelectedChartProjectId] =
+    useState<string>("all");
 
   useEffect(() => {
     let cancelled = false;
-    fetchHealthHistory(24)
+    fetchHealthHistory(historyHours)
       .then((res) => {
         if (!cancelled) setHealthHistory(res.summaries);
       })
@@ -39,7 +46,60 @@ export function DashboardView({
     return () => {
       cancelled = true;
     };
-  }, [projects]);
+  }, [projects, historyHours]);
+
+  const chartPoints = useMemo<PerformancePoint[]>(() => {
+    if (healthHistory.length === 0) return [];
+
+    if (selectedChartProjectId !== "all") {
+      const target = healthHistory.find(
+        (h) => h.project_id === selectedChartProjectId
+      );
+      if (target) {
+        return target.recent.map((pt) => ({
+          timestamp: pt.checked_at,
+          latencyMs: pt.latency_ms,
+          ok: pt.ok,
+          httpCode: pt.http_code,
+          detail: `HTTP ${pt.http_code || "ERR"}`,
+        }));
+      }
+    }
+
+    // Aggregate average latency across projects per sync bucket (1-minute bucket)
+    const buckets = new Map<
+      string,
+      { ts: string; sum: number; count: number; allOk: boolean }
+    >();
+    for (const h of healthHistory) {
+      for (const pt of h.recent) {
+        const d = new Date(pt.checked_at);
+        const key = Number.isNaN(d.getTime())
+          ? pt.checked_at
+          : d.toISOString().slice(0, 16);
+        const cur = buckets.get(key) || {
+          ts: pt.checked_at,
+          sum: 0,
+          count: 0,
+          allOk: true,
+        };
+        cur.sum += pt.latency_ms;
+        cur.count += 1;
+        if (!pt.ok) cur.allOk = false;
+        buckets.set(key, cur);
+      }
+    }
+
+    return Array.from(buckets.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .slice(-48)
+      .map(([, b]) => ({
+        timestamp: b.ts,
+        latencyMs: Math.round(b.sum / b.count),
+        ok: b.allOk,
+        detail: `${b.count} sites`,
+      }));
+  }, [healthHistory, selectedChartProjectId]);
 
   const driftOrIssues = projects.filter(
     (p) => p.has_drift || p.status !== "ready"
@@ -212,29 +272,86 @@ export function DashboardView({
             )}
           </div>
         </div>
-        {/* 24h Uptime & Ping History (from health_history table) */}
+        {/* Performance Trend & Uptime History (from health_history table) */}
         {healthHistory.length > 0 && (
           <div className="panel-frame rounded-[4px] overflow-hidden">
-            <div className="h-10 px-3.5 panel-header flex items-center justify-between">
-              <span className="text-xs font-semibold">
-                Uptime &amp; Ping History (24h)
-              </span>
-              <span className="text-xs font-mono text-[var(--muted-foreground)]">
-                health_history
-              </span>
+            <div className="h-10 px-3.5 panel-header flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="text-xs font-semibold truncate">
+                  Performance &amp; Uptime
+                </span>
+                {selectedChartProjectId !== "all" && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedChartProjectId("all")}
+                    className="px-1.5 py-0.5 rounded-[2px] tag-web text-[10px] font-mono cursor-pointer shrink-0"
+                  >
+                    ดูทั้งหมด ✕
+                  </button>
+                )}
+              </div>
+              <div className="flex items-center gap-1 shrink-0 font-mono text-[11px]">
+                {(
+                  [
+                    { h: 6, label: "6h" },
+                    { h: 24, label: "24h" },
+                    { h: 168, label: "7d" },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.h}
+                    type="button"
+                    onClick={() => setHistoryHours(opt.h)}
+                    className={`px-1.5 py-0.5 rounded-[2px] cursor-pointer transition-colors ${
+                      historyHours === opt.h
+                        ? "surface-paper font-semibold"
+                        : "text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
             </div>
+
+            <div className="p-3.5 border-b border-[var(--border)] bg-[var(--background)]/40">
+              <PerformanceLineChart points={chartPoints} />
+            </div>
+
             <div className="divide-y divide-[var(--border)] text-xs">
               {healthHistory.map((h) => {
                 const proj = projects.find((p) => p.id === h.project_id);
+                const isFocused = selectedChartProjectId === h.project_id;
                 return (
                   <div
                     key={h.project_id}
-                    onClick={() => proj && onInspectProject(proj.id)}
-                    className="px-3.5 py-2.5 flex items-center justify-between gap-3 surface-hover cursor-pointer"
+                    onClick={() =>
+                      setSelectedChartProjectId((prev) =>
+                        prev === h.project_id ? "all" : h.project_id
+                      )
+                    }
+                    className={`px-3.5 py-2.5 flex items-center justify-between gap-3 cursor-pointer transition-colors ${
+                      isFocused ? "surface-active" : "surface-hover"
+                    }`}
                   >
                     <div className="min-w-0">
-                      <div className="font-medium truncate">
-                        {proj?.name || h.project_id}
+                      <div className="flex items-center gap-2">
+                        <span className="font-medium truncate">
+                          {proj?.name || h.project_id}
+                        </span>
+                        {proj && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onInspectProject(proj.id);
+                            }}
+                            title="เปิด Inspector"
+                            className="text-[11px] font-mono text-[var(--link)] hover:underline shrink-0 cursor-pointer"
+                          >
+                            รายละเอียด ↗
+                          </button>
+                        )}
                       </div>
                       <div className="font-mono text-[var(--muted-foreground)] truncate">
                         {h.domain} · avg {h.avg_latency_ms}ms ({h.total_checks}{" "}

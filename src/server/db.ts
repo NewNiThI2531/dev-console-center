@@ -147,22 +147,40 @@ function normalizeRole(raw?: string): UserRole {
 
 // ---------- Neon PostgreSQL Store ----------
 
+function normalizePgConnectionString(raw: string): string {
+  if (!raw || raw.includes("uselibpqcompat=")) return raw;
+  return raw.replace(
+    /([?&]sslmode=)(prefer|require|verify-ca)(?=&|$)/i,
+    "$1verify-full"
+  );
+}
+
 class PostgresStore implements ConsoleStore {
   driver = "postgres";
   private pool: Pool;
-  private initialized: Promise<void>;
+  private initPromise: Promise<void> | null = null;
   private bootstrapDone = false;
 
   constructor(databaseUrl: string) {
+    const normalizedUrl = normalizePgConnectionString(databaseUrl);
     this.pool = new Pool({
-      connectionString: databaseUrl,
+      connectionString: normalizedUrl,
       max: 5,
       connectionTimeoutMillis: 5000,
-      ssl: databaseUrl.includes("localhost")
+      ssl: normalizedUrl.includes("localhost")
         ? undefined
         : { rejectUnauthorized: false },
     });
-    this.initialized = this.initSchema();
+  }
+
+  private get initialized(): Promise<void> {
+    if (!this.initPromise) {
+      this.initPromise = this.initSchema().catch((err) => {
+        this.initPromise = null;
+        throw err;
+      });
+    }
+    return this.initPromise;
   }
 
   private async initSchema(): Promise<void> {
@@ -740,7 +758,7 @@ function summarizeHealthRows(rows: LocalHealthRow[]): ProjectHealthSummaryDTO[] 
       total > 0
         ? Math.round(list.reduce((s, x) => s + x.latency_ms, 0) / total)
         : 0;
-    const recent: HealthPointDTO[] = list.slice(-24).map((x) => ({
+    const recent: HealthPointDTO[] = list.slice(-48).map((x) => ({
       http_code: x.http_code,
       latency_ms: x.latency_ms,
       ok: x.ok,
