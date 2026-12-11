@@ -1,10 +1,11 @@
-import type { GitHubInfo, NeonInfo } from "@/types/console";
+import type { CloudinaryInfo, GitHubInfo, NeonInfo } from "@/types/console";
 import type { VercelProjectBundle } from "./providers/vercel";
 
 export interface DemoDataset {
   vercelProjects: VercelProjectBundle[];
   githubRepos: GitHubInfo[];
   neonProjects: NeonInfo[];
+  cloudinary: CloudinaryInfo;
   latencies: Record<string, number>;
   defaultPins: Record<string, boolean>;
   displayNames: Record<string, string>;
@@ -567,6 +568,21 @@ export function buildDemoDataset(nowMs: number, jitter: boolean): DemoDataset {
       "invoice-gen": "billcraft-db",
       "booking-saas": "queue-ease-db",
       "ai-notes": "quickmemo-pg",
+    },
+    cloudinary: {
+      cloud_name: "demo-media",
+      plan: "Free",
+      last_updated: new Date(nowMs).toISOString().slice(0, 10),
+      credits_used: 1.42,
+      credits_limit: 25,
+      credits_pct: 5.68,
+      storage_mb: 168.4,
+      bandwidth_mb: 412.8,
+      transformations: 148,
+      resources: 66,
+      derived_resources: 24,
+      requests: 312,
+      url: "https://console.cloudinary.com/app",
     },
   };
 }

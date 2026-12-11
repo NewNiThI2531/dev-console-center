@@ -40,6 +40,7 @@ import { ListView } from "@/components/views/ListView";
 import { VercelView } from "@/components/views/VercelView";
 import { GitHubView } from "@/components/views/GitHubView";
 import { NeonView } from "@/components/views/NeonView";
+import { CloudinaryView } from "@/components/views/CloudinaryView";
 import { ProfileView } from "@/components/views/ProfileView";
 import { AdminView } from "@/components/views/AdminView";
 import { ProjectInspectorDrawer } from "@/components/drawer/ProjectInspectorDrawer";
@@ -616,6 +617,7 @@ export function DevConsoleApp({
         projects={snapshot.projects}
         githubCount={githubTotalCount}
         neonCount={neonTotalCount}
+        cloudinaryCount={snapshot.cloudinary?.resources || 0}
         providerHealth={snapshot.provider_health}
         demoMode={snapshot.meta.demo_mode}
         syncTimeLabel={formatSyncTime(snapshot.synced_at)}
@@ -741,6 +743,7 @@ export function DevConsoleApp({
               <DashboardView
                 projects={snapshot.projects}
                 unlinkedDbs={snapshot.unlinked_dbs}
+                cloudinary={snapshot.cloudinary}
                 events={snapshot.events}
                 onInspectProject={setDrawerProjectId}
                 onSelectTab={handleSelectTab}
@@ -787,6 +790,13 @@ export function DevConsoleApp({
                 activeFilter={activeFilter}
                 searchQuery={searchQuery}
                 onInspectProject={setDrawerProjectId}
+              />
+            )}
+
+            {activeTab === "cloudinary" && (
+              <CloudinaryView
+                cloudinary={snapshot.cloudinary}
+                status={snapshot.provider_health.cloudinary}
               />
             )}
 

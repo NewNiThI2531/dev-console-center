@@ -17,6 +17,7 @@ interface SidebarProps {
   projects: Project[];
   githubCount: number;
   neonCount: number;
+  cloudinaryCount?: number;
   providerHealth: ProviderHealthMap;
   demoMode: boolean;
   syncTimeLabel: string;
@@ -105,6 +106,7 @@ export function Sidebar({
   projects,
   githubCount,
   neonCount,
+  cloudinaryCount = 0,
   providerHealth,
   demoMode,
   syncTimeLabel,
@@ -328,6 +330,28 @@ export function Sidebar({
               {neonCount}
             </span>
           </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelect("cloudinary")}
+            className={navItemClass("cloudinary")}
+          >
+            <span className="flex items-center gap-2">
+              <svg
+                className="w-3.5 h-3.5 shrink-0 text-[var(--link)]"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+              >
+                <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+              </svg>
+              <span>Cloudinary</span>
+            </span>
+            <span className="text-xs font-mono tabular-nums opacity-75">
+              {cloudinaryCount}
+            </span>
+          </button>
         </div>
 
         {/* Account & Admin Management */}
@@ -459,6 +483,15 @@ export function Sidebar({
                 info: providerHealth.neon,
                 okColor: "bg-[var(--success)]",
               },
+              ...(providerHealth.cloudinary
+                ? [
+                    {
+                      name: "Cloudinary",
+                      info: providerHealth.cloudinary,
+                      okColor: "bg-[var(--link)]",
+                    },
+                  ]
+                : []),
             ] as Array<{ name: string; info: ProviderStatus; okColor: string }>
           ).map(({ name, info, okColor }) => {
             const st = providerStatusText(info.status);

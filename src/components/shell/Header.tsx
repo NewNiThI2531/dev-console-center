@@ -24,6 +24,7 @@ const VIEW_TITLES: Record<ViewTab, string> = {
   vercel: "Vercel Deployments",
   github: "GitHub Repositories",
   neon: "Neon Databases",
+  cloudinary: "Cloudinary Media",
   profile: "Profile & Security (MFA)",
   admin: "User & Systems Management",
 };
@@ -50,6 +51,7 @@ export function Header({
     { id: "vercel", label: "Vercel" },
     { id: "github", label: "GitHub" },
     { id: "neon", label: "Neon" },
+    { id: "cloudinary", label: "Cloudinary" },
     { id: "profile", label: "Profile" },
     ...(currentUser.role === "admin"
       ? [{ id: "admin" as const, label: "Admin" }]

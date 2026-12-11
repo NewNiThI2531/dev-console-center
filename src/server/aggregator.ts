@@ -1,4 +1,5 @@
 import type {
+  CloudinaryInfo,
   DeploymentSummary,
   EventItem,
   GitHubInfo,
@@ -22,6 +23,7 @@ import { buildDemoDataset } from "./demo";
 import { fetchGitHubRepos } from "./providers/github";
 import { checkDomainsHealth, type HealthProbeResult } from "./providers/health";
 import { fetchNeonProjects } from "./providers/neon";
+import { fetchCloudinaryUsage } from "./providers/cloudinary";
 import {
   fetchVercelProjects,
   type VercelProjectBundle,
@@ -226,6 +228,7 @@ async function computeSnapshot(
   let vcList: VercelProjectBundle[] = [];
   let ghList: GitHubInfo[] = [];
   let neonList: NeonInfo[] = [];
+  let cloudinaryInfo: CloudinaryInfo | null = null;
   let healthMap = new Map<string, HealthProbeResult>();
 
   let demoNames: Record<string, string> = {};
@@ -236,6 +239,7 @@ async function computeSnapshot(
     github: { status: "unconfigured", latency_ms: 0, checked_at: nowIso },
     vercel: { status: "unconfigured", latency_ms: 0, checked_at: nowIso },
     neon: { status: "unconfigured", latency_ms: 0, checked_at: nowIso },
+    cloudinary: { status: "unconfigured", latency_ms: 0, checked_at: nowIso },
     health: { status: "ok", latency_ms: 0, checked_at: nowIso },
   };
 
@@ -244,6 +248,7 @@ async function computeSnapshot(
     vcList = ds.vercelProjects;
     ghList = ds.githubRepos;
     neonList = ds.neonProjects;
+    cloudinaryInfo = ds.cloudinary;
     demoNames = ds.displayNames;
     demoPins = ds.defaultPins;
     demoNeonMap = ds.defaultNeonMap;
@@ -263,6 +268,7 @@ async function computeSnapshot(
     providerHealth.github = demoStatus;
     providerHealth.vercel = demoStatus;
     providerHealth.neon = { ...demoStatus, token_expires_at: "never" };
+    providerHealth.cloudinary = { ...demoStatus, token_expires_at: "never" };
     providerHealth.health = demoStatus;
   } else {
     // Concurrent fan-out with graceful partial degradation
@@ -326,6 +332,20 @@ async function computeSnapshot(
       "NEON_API_KEY not set",
       () => fetchNeonProjects(cfg.neonApiKey, cfg.providerTimeoutMs)
     );
+    const hasCloudinary = Boolean(
+      cfg.cloudinaryCloudName && cfg.cloudinaryApiKey && cfg.cloudinaryApiSecret
+    );
+    const cldPromise = runProvider(
+      hasCloudinary,
+      "CLOUDINARY credentials not set",
+      () =>
+        fetchCloudinaryUsage(
+          cfg.cloudinaryCloudName,
+          cfg.cloudinaryApiKey,
+          cfg.cloudinaryApiSecret,
+          cfg.providerTimeoutMs
+        )
+    );
 
     // Start live HTTP health probes as soon as Vercel projects resolve (overlaps with GitHub & Neon)
     const healthPromise = vcPromise.then(async (vcOut) => {
@@ -356,16 +376,18 @@ async function computeSnapshot(
       };
     });
 
-    const [ghRes, vcRes, neonRes, healthRes] = await Promise.all([
+    const [ghRes, vcRes, neonRes, cldRes, healthRes] = await Promise.all([
       ghPromise,
       vcPromise,
       neonPromise,
+      cldPromise,
       healthPromise,
     ]);
 
     ghList = ghRes.data?.repos || [];
     vcList = vcRes.data?.projects || [];
     neonList = neonRes.data?.projects || [];
+    cloudinaryInfo = cldRes.data?.info || null;
     healthMap = healthRes.map;
     providerHealth.github = {
       ...ghRes.status,
@@ -387,6 +409,10 @@ async function computeSnapshot(
         neonRes.data?.tokenExpiresAt ??
         process.env.NEON_API_KEY_EXPIRES_AT?.trim() ??
         null,
+    };
+    providerHealth.cloudinary = {
+      ...cldRes.status,
+      token_expires_at: cldRes.data?.tokenExpiresAt ?? null,
     };
     providerHealth.health = {
       status: "ok",
@@ -734,6 +760,7 @@ async function computeSnapshot(
       })),
     },
     provider_health: providerHealth,
+    cloudinary: cloudinaryInfo,
     meta: {
       demo_mode: cfg.demoMode,
       cached: false,
@@ -842,8 +869,15 @@ export async function executeProjectAction(
   const nextState: "running" | "stopped" =
     action === "stop" ? "stopped" : "running";
 
-  // When running with real Vercel token (non-demo), invoke Vercel pause/unpause API for stop/run
-  if (!cfg.demoMode && cfg.vercelToken && (action === "stop" || action === "run")) {
+  // Soft Maintenance Mode on "stop" so child sites checking /api/public/site-status
+  // can render the custom /maintenance UI instead of Vercel's hard pause screen.
+  // On "run", invoke Vercel unpause as well to recover any previously paused project.
+  const hardPause = process.env.VERCEL_HARD_PAUSE?.trim().toLowerCase() === "true";
+  if (
+    !cfg.demoMode &&
+    cfg.vercelToken &&
+    (action === "run" || (action === "stop" && hardPause))
+  ) {
     const endpoint = action === "stop" ? "pause" : "unpause";
     const teamQs = cfg.vercelTeamId
       ? `?teamId=${encodeURIComponent(cfg.vercelTeamId)}`

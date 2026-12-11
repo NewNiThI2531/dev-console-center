@@ -10,6 +10,9 @@ export interface ServerConfig {
   vercelToken: string;
   vercelTeamId: string;
   neonApiKey: string;
+  cloudinaryCloudName: string;
+  cloudinaryApiKey: string;
+  cloudinaryApiSecret: string;
   databaseUrl: string;
 
   demoMode: boolean;
@@ -23,6 +26,24 @@ export function getServerConfig(): ServerConfig {
   const githubToken = process.env.GITHUB_TOKEN?.trim() || "";
   const vercelToken = process.env.VERCEL_TOKEN?.trim() || "";
   const neonApiKey = process.env.NEON_API_KEY?.trim() || "";
+
+  let cloudinaryCloudName = process.env.CLOUDINARY_CLOUD_NAME?.trim() || "";
+  let cloudinaryApiKey = process.env.CLOUDINARY_API_KEY?.trim() || "";
+  let cloudinaryApiSecret = process.env.CLOUDINARY_API_SECRET?.trim() || "";
+  const cloudinaryUrl = process.env.CLOUDINARY_URL?.trim() || "";
+  if (
+    cloudinaryUrl &&
+    (!cloudinaryCloudName || !cloudinaryApiKey || !cloudinaryApiSecret)
+  ) {
+    const match = cloudinaryUrl.match(
+      /^cloudinary:\/\/([^:]+):([^@]+)@(.+)$/
+    );
+    if (match) {
+      cloudinaryApiKey = cloudinaryApiKey || match[1].trim();
+      cloudinaryApiSecret = cloudinaryApiSecret || match[2].trim();
+      cloudinaryCloudName = cloudinaryCloudName || match[3].trim();
+    }
+  }
 
   let demoMode = process.env.DEMO_MODE?.trim().toLowerCase() === "true";
   if (
@@ -60,6 +81,9 @@ export function getServerConfig(): ServerConfig {
     vercelToken,
     vercelTeamId: process.env.VERCEL_TEAM_ID?.trim() || "",
     neonApiKey,
+    cloudinaryCloudName,
+    cloudinaryApiKey,
+    cloudinaryApiSecret,
     databaseUrl: process.env.DATABASE_URL?.trim() || "",
     demoMode,
     cacheTtlMs,

@@ -29,6 +29,7 @@ export interface ProviderHealthMap {
   github: ProviderStatus;
   vercel: ProviderStatus;
   neon: ProviderStatus;
+  cloudinary?: ProviderStatus;
   health: ProviderStatus;
 }
 
@@ -224,6 +225,22 @@ export interface UpsertLinkRequest {
   sort_order?: number;
 }
 
+export interface CloudinaryInfo {
+  cloud_name: string;
+  plan: string;
+  last_updated: string;
+  credits_used: number;
+  credits_limit: number;
+  credits_pct: number;
+  storage_mb: number;
+  bandwidth_mb: number;
+  transformations: number;
+  resources: number;
+  derived_resources: number;
+  requests: number;
+  url: string;
+}
+
 export interface SnapshotMeta {
   demo_mode: boolean;
   cached: boolean;
@@ -241,6 +258,7 @@ export interface SnapshotResponse {
   links: ProjectLink[];
   catalog: DiscoveredCatalog;
   provider_health: ProviderHealthMap;
+  cloudinary?: CloudinaryInfo | null;
   meta: SnapshotMeta;
   synced_at: string;
 }
@@ -288,6 +306,7 @@ export type ViewTab =
   | "vercel"
   | "github"
   | "neon"
+  | "cloudinary"
   | "profile"
   | "admin";
 

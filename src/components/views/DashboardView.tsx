@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type {
+  CloudinaryInfo,
   EventItem,
   Project,
   ProjectHealthSummaryDTO,
@@ -17,6 +18,7 @@ import {
 interface DashboardViewProps {
   projects: Project[];
   unlinkedDbs: UnlinkedDB[];
+  cloudinary?: CloudinaryInfo | null;
   events: EventItem[];
   onInspectProject: (projectId: string) => void;
   onSelectTab: (tab: ViewTab) => void;
@@ -25,6 +27,7 @@ interface DashboardViewProps {
 export function DashboardView({
   projects,
   unlinkedDbs,
+  cloudinary,
   events,
   onInspectProject,
   onSelectTab,
@@ -463,6 +466,57 @@ export function DashboardView({
             </div>
           )}
         </div>
+
+        {/* Cloudinary Media Quota */}
+        {cloudinary && (
+          <div className="panel-frame rounded-[4px] overflow-hidden">
+            <div className="h-10 px-3.5 panel-header flex items-center justify-between">
+              <span className="text-xs font-semibold">
+                Cloudinary Media Quota
+              </span>
+              <button
+                type="button"
+                onClick={() => onSelectTab("cloudinary")}
+                className="text-xs font-mono text-[var(--link)] hover:underline cursor-pointer"
+              >
+                ดูทั้งหมด →
+              </button>
+            </div>
+            <div className="p-3 space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-1.5 h-1.5 rounded-[1px] bg-[var(--link)] shrink-0" />
+                  <a
+                    href={cloudinary.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-mono font-medium hover:underline truncate"
+                  >
+                    {cloudinary.cloud_name}
+                  </a>
+                </div>
+                <span className="font-mono text-[var(--muted-foreground)] tabular-nums shrink-0">
+                  {cloudinary.credits_used}/{cloudinary.credits_limit} cr (
+                  {cloudinary.credits_pct}%)
+                </span>
+              </div>
+              <div className="w-full h-1.5 rounded-[2px] surface-subtle overflow-hidden">
+                <div
+                  className="h-full bg-[var(--link)]"
+                  style={{
+                    width: `${Math.min(100, Math.max(2, cloudinary.credits_pct))}%`,
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between font-mono text-[var(--muted-foreground)]">
+                <span>
+                  {cloudinary.plan} · {cloudinary.resources} files
+                </span>
+                <span className="tabular-nums">{cloudinary.storage_mb} MB</span>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Recent Events Chronological Feed */}
         <div className="panel-frame rounded-[4px] overflow-hidden">
